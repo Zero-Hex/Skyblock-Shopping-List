@@ -185,7 +185,7 @@ public final class WebView {
         private record Running(HttpServer http, ExecutorService executor) {}
 
         private static void handle(HttpExchange exchange, int port) throws IOException {
-            try (exchange) {
+            try {
                 String method = exchange.getRequestMethod();
                 boolean head = "HEAD".equals(method);
                 if (!WebViewData.hostAllowed(exchange.getRequestHeaders().getFirst("Host"), port)) {
@@ -220,6 +220,8 @@ public final class WebView {
                 }
             } catch (RuntimeException e) {
                 ShoppingList.LOGGER.warn("Browser view request failed", e);
+            } finally {
+                exchange.close();
             }
         }
 
