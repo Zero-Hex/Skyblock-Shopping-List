@@ -1,9 +1,9 @@
-# Builds the mod on every push to master, dev or browser-view and on pull requests, and uploads the jar.
+# Builds the mod on every push to master or dev and on pull requests, and uploads the jar.
 
 name: build
 on:
   push:
-    branches: [master, dev, browser-view]
+    branches: [master, dev]
     paths:
       - 'src/**'
       - 'build.gradle'

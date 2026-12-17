@@ -1,14 +1,13 @@
-# Browser view (browser-view branch)
+# Browser view
 
-This branch adds a page that shows the shopping list, Craftable and Total outside the game, for a second screen.
-It is kept apart from `master` and brought up to date by merging `master` into it.
+An optional page that shows the shopping list, Craftable and Total outside the game, for a second screen. It is off
+until you turn it on.
 
 ## Use it
 
-1. Build this branch (`gradlew.bat build` on Windows) and use the jar ending in `.web`.
-2. In game, turn it on: Settings > Advanced > Browser view, or `/ssl web on`.
-3. Open `http://127.0.0.1:8765/` in a browser. `/ssl web` prints the address and whether it is running.
-4. For a pop-out window, open the page in Edge or Chrome and use "Install as app" (Edge: Apps > Install this site
+1. In game, turn it on: Settings > Advanced > Browser view, or `/ssl web on`.
+2. Open `http://127.0.0.1:8765/` in a browser. `/ssl web` prints the address and whether it is running.
+3. For a pop-out window, open the page in Edge or Chrome and use "Install as app" (Edge: Apps > Install this site
    as an app; Chrome: Cast, save and share > Install page as app). It then opens in its own window with no browser bar.
 
 The page checks for changes about once a second. Click ▶ / ▼ to fold rows, and the List / Craftable / Total
@@ -33,9 +32,3 @@ buttons to hide panels; both are remembered by the browser.
 
 The JDK's built-in HTTP server (module `jdk.httpserver`). Most Java runtimes have it; if yours doesn't, the view
 stays off and `latest.log` says why.
-
-## Changes kept small for merging
-
-Files only on this branch: `WebView.java`, `WebViewData.java`, `WebViewDataTest.java`, `web/index.html`, this file.
-Touched shared files: one line in `ShoppingListClient`, one getter in `SandboxWidget`, a settings group in
-`ConfigScreen`, lang lines, the version line in `build.gradle` and the branch list in `build.yml`.
