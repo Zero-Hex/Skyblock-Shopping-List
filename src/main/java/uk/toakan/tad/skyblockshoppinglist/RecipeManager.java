@@ -372,6 +372,21 @@ public class RecipeManager {
         public List<String> locksBelow = List.of();
         public List<RecipeNode> ingredients;
 
+        /**
+         * Shopping-list trees only: how many are still to get, the missing part plus what is still to craft, or
+         * with {@code countCraftable} only the missing part. {@link #toCraft} is whole items the planner can make
+         * from held stock (every tier down: 80 Rough make 1 Flawed, 80 Flawed 1 Fine), so nothing is counted twice
+         * and a part-made item never rounds up.
+         */
+        public long left(boolean countCraftable) {
+            return countCraftable ? amount : (long) amount + toCraft;
+        }
+
+        /** True when the row has ingredient rows under it. */
+        public boolean hasSteps() {
+            return ingredients != null && !ingredients.isEmpty();
+        }
+
         public long forgeLeft(long now) {
             long left = forgeMs;
             for (long end : forgeCookingEnds) left += Math.max(0, end - now);

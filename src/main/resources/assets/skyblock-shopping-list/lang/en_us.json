@@ -140,6 +140,8 @@
   "skyblock-shopping-list.config.rows.event_drops.event_running": "Event running",
   "skyblock-shopping-list.config.rows.event_drops.off": "Off",
   "skyblock-shopping-list.config.rows.event_drops.perk_active": "Perk active",
+  "skyblock-shopping-list.config.rows.folded_counts_craftable": "Folded rows count craftable",
+  "skyblock-shopping-list.config.rows.folded_counts_craftable.desc": "When a recipe row is folded (▶), its amount counts what you can craft from items you hold as done, so lower tiers count as the item they make: 720 Flawed Topaz show as 9 Fine without combining them first. Whole items only. A row you can finish by crafting turns yellow, not green. Unfold a row to see its steps.",
   "skyblock-shopping-list.config.rows.forge_times": "Forge times",
   "skyblock-shopping-list.config.rows.forge_times.all": "Every row",
   "skyblock-shopping-list.config.rows.forge_times.desc": "Shows how long the Forge still needs after a row's name, e.g. [25hrs]: every forge craft still to make for that row, one after another (time × how many, plus its ingredients). This is the worst case: forging several at once finishes sooner.\nItems cooking now add the time they have left. Crafts not started yet get Quick Forge (open Heart of the Mountain once) and Cole's Molten Forge while he is mayor or minister. Long names are cut short so the time always shows.",

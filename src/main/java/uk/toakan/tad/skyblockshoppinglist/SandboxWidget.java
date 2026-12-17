@@ -1899,7 +1899,8 @@ public class SandboxWidget {
         HudStyle.Prepared mark = style.showMarks
             ? style.prepared(hasEnough || (node.amount <= 0 && !node.cooking) ? "✔ " : "✖ ", statusColor, false)
             : HudStyle.Prepared.EMPTY;
-        HudStyle.Prepared amount = style.prepared(amountText(node) + " ", statusColor, false);
+        HudStyle.Prepared amount = style.prepared(amountText(node, isFolded(node, hasChildren && isExpanded)) + " ",
+            statusColor, false);
         boolean bold = level == 0 && style.boldRootNames;
         HudStyle.Prepared name = style.prepared(level == 0 && "Total".equals(node.name)
             ? I18n.get("skyblock-shopping-list.hud.total") : node.name, nameColor, bold);
@@ -2079,16 +2080,24 @@ public class SandboxWidget {
 
     /**
      * The amount shown next to a node, per Settings > Rows > Amount format: still to get ("3×"),
-     * held of needed ("83/5,120"), or the full amount the recipe needs ("6×").
+     * held of needed ("83/5,120"), or the full amount the recipe needs ("6×"). {@code folded}: the row has steps
+     * under it that aren't shown; with Settings > Rows > Folded rows count craftable on, what can be crafted from
+     * held materials (lower gem tiers, for one) then counts as done.
      */
-    public static String amountText(RecipeManager.RecipeNode node) {
+    public static String amountText(RecipeManager.RecipeNode node, boolean folded) {
         boolean uncertain = isUncertain(node);
+        long left = node.left(folded && HudStyle.get().foldedCountsCraftable);
         return switch (HudStyle.get().amountFormat) {
-            case REMAINING -> (uncertain ? "≤" : "") + number((long) node.amount + node.toCraft) + "×";
+            case REMAINING -> (uncertain ? "≤" : "") + number(left) + "×";
             case REQUIRED -> number(node.required) + "×";
-            case HAVE_NEED -> (uncertain ? "≥" : "") + number(Math.max(0L, (long) node.required - node.amount - node.toCraft))
+            case HAVE_NEED -> (uncertain ? "≥" : "") + number(Math.max(0L, node.required - left))
                 + "/" + number(node.required);
         };
+    }
+
+    /** True when a row has steps under it that aren't drawn: folded (▶), or every step hidden as finished. */
+    static boolean isFolded(RecipeManager.RecipeNode node, boolean stepsShown) {
+        return node.hasSteps() && !stepsShown;
     }
 
     /**
