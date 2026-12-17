@@ -100,12 +100,6 @@ public class SackReader {
         return !view.contains(ItemNames.normalize(name));
     }
 
-    /** True when {@code name} was read from an open sack menu, so the player has the sack that holds it. */
-    public boolean isSackItemRead(String name) {
-        Set<String> view = scannedView;
-        return view != null && view.contains(ItemNames.normalize(name));
-    }
-
     /** The sacks still to open for {@code names}, each once, in the order first needed. */
     public synchronized List<String> unscannedSacks(Collection<String> names) {
         // Runs on the HUD update thread every list update, so this loads the data before the HUD needs it.
