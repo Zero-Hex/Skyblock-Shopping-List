@@ -216,6 +216,8 @@ public final class ConfigScreen {
                 .option(toggle("skyblock-shopping-list.config.list.auto_remove", true, widget::isAutoRemove, widget::setAutoRemove))
                 .option(toggle("skyblock-shopping-list.config.list.deepest_first", false, widget::isStockDeepestFirst,
                     widget::setStockDeepestFirst))
+                .option(toggle("skyblock-shopping-list.config.list.count_socketed", false, widget::isCountSocketedGems,
+                    widget::setCountSocketedGems))
                 .option(toggle("skyblock-shopping-list.config.list.item_list_button", true, widget::isItemListButton,
                     widget::setItemListButton))
                 .build())

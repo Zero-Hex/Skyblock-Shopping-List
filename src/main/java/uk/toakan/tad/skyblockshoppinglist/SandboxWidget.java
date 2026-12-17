@@ -97,6 +97,8 @@ public class SandboxWidget {
     private volatile boolean autoRemove = true;
     /** Held stock goes to the deepest steps of a tree first, instead of the first row that needs it. */
     private volatile boolean stockDeepestFirst = false;
+    /** Gems socketed in items count as held copies (ResourcesManager reads it). */
+    private volatile boolean countSocketedGems = false;
     private volatile boolean itemListButton = true;
     private volatile int maxRecipes = 3;
     /** Where the HUD panels were last drawn (GUI pixels, borders included); empty while the HUD is hidden. */
@@ -444,6 +446,7 @@ public class SandboxWidget {
         for (Notifier.Type type : Notifier.Type.values()) config.notify.put(type.name(), getNotifyChannel(type));
         config.autoRemove = autoRemove;
         config.stockDeepestFirst = stockDeepestFirst;
+        config.countSocketedGems = countSocketedGems;
         config.itemListButton = itemListButton;
         config.debugLogging = ShoppingList.debugLogging;
         config.maxRecipes = maxRecipes;
@@ -488,6 +491,8 @@ public class SandboxWidget {
         }
         if (config.autoRemove != null) this.autoRemove = config.autoRemove;
         if (config.stockDeepestFirst != null) this.stockDeepestFirst = config.stockDeepestFirst;
+        if (config.countSocketedGems != null) this.countSocketedGems = config.countSocketedGems;
+        ResourcesManager.setCountSocketedGems(countSocketedGems);
         if (config.itemListButton != null) this.itemListButton = config.itemListButton;
         ShoppingList.debugLogging = Boolean.TRUE.equals(config.debugLogging);
         if (config.maxRecipes != null) this.maxRecipes = clampMaxRecipes(config.maxRecipes);
@@ -545,6 +550,8 @@ public class SandboxWidget {
         notifyChannels.clear();
         autoRemove = true;
         stockDeepestFirst = false;
+        countSocketedGems = false;
+        ResourcesManager.setCountSocketedGems(false);
         itemListButton = true;
         ShoppingList.debugLogging = false;
         maxRecipes = 3;
@@ -585,6 +592,7 @@ public class SandboxWidget {
         Map<String, Notifier.Channel> notify;
         Boolean autoRemove;
         Boolean stockDeepestFirst;
+        Boolean countSocketedGems;
         /** Read only: the list-wide Have total / Add more switch from 4.20.6, now set per entry. */
         Boolean haveTotal;
         /** Read only: the Sack reminder toggle from before Settings > Notifications had a channel per type. */
@@ -2040,6 +2048,13 @@ public class SandboxWidget {
     public boolean isStockDeepestFirst() { return stockDeepestFirst; }
     public void setStockDeepestFirst(boolean stockDeepestFirst) {
         this.stockDeepestFirst = stockDeepestFirst;
+        requestRefresh();
+        saveConfiguration();
+    }
+    public boolean isCountSocketedGems() { return countSocketedGems; }
+    public void setCountSocketedGems(boolean countSocketedGems) {
+        this.countSocketedGems = countSocketedGems;
+        ResourcesManager.setCountSocketedGems(countSocketedGems);
         requestRefresh();
         saveConfiguration();
     }

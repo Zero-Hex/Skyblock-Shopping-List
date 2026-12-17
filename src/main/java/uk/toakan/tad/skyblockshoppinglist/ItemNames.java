@@ -38,6 +38,21 @@ public final class ItemNames {
         return sb.toString().toLowerCase(Locale.ROOT);
     }
 
+    private static final String SOCKETED_SUFFIX = " (Socketed)";
+
+    /**
+     * The name a gem socketed in an item is tracked under ("Fine Topaz Gemstone (Socketed)"), apart from loose copies
+     * of the gem, so the shopping list can leave it out (Settings > List > Count socketed gems).
+     */
+    public static String socketed(String gemName) {
+        return clean(gemName) + SOCKETED_SUFFIX;
+    }
+
+    /** True for a name made by {@link #socketed}. */
+    public static boolean isSocketed(String name) {
+        return name != null && clean(name).endsWith(SOCKETED_SUFFIX);
+    }
+
     /** True for names that are only digits, which show up when malformed lines get parsed as items. */
     public static boolean isJunk(String name) {
         if (name == null) return true;

@@ -27,8 +27,29 @@ public class ResourcesManager {
     /** The file {@link #resources} was read from: changes are only ever saved back there (see profiles). */
     private File loadedFrom;
     private Map<String, String> keyByNormalized;
+    /**
+     * Whether gems socketed in items (tracked as "Fine Topaz Gemstone (Socketed)") count as held copies of the gem.
+     * Off by default: a socketed gem isn't one you can craft or trade with until you take it out.
+     */
+    private static volatile boolean countSocketedGems = false;
 
     private ResourcesManager() {}
+
+    public static void setCountSocketedGems(boolean count) {
+        countSocketedGems = count;
+    }
+
+    /** How many of an item count as held: the loose copies, plus the socketed ones when {@code countSocketed}. */
+    static int held(int loose, int socketed, boolean countSocketed) {
+        return countSocketed ? Counts.plus(loose, socketed) : loose;
+    }
+
+    /** Copies of the gem {@code name} socketed in items, from {@code source}; 0 for anything else. Hold the lock. */
+    private int socketedIn(Map<String, Integer> source, String name) {
+        if (ItemNames.isSocketed(name)) return 0;
+        String key = resolve(ItemNames.socketed(name));
+        return key == null ? 0 : source.getOrDefault(key, 0);
+    }
 
     public static ResourcesManager getInstance() {
         return INSTANCE;
@@ -129,10 +150,12 @@ public class ResourcesManager {
      */
     private int heldIn(Map<String, Integer> snapshot, String name) {
         String key;
+        int socketed;
         synchronized (this) {
             key = resolve(name);
+            socketed = socketedIn(snapshot, name);
         }
-        return key == null ? 0 : snapshot.getOrDefault(key, 0);
+        return held(key == null ? 0 : snapshot.getOrDefault(key, 0), socketed, countSocketedGems);
     }
 
     /** Applies count changes (item name to delta). */
@@ -183,9 +206,10 @@ public class ResourcesManager {
         return new LinkedHashMap<>(loaded());
     }
 
+    /** Held copies of {@code name}, socketed gems included only when that setting is on. */
     public synchronized int getResourceByName(String name) {
         String key = resolve(name);
-        return key == null ? 0 : resources.getOrDefault(key, 0);
+        return held(key == null ? 0 : resources.getOrDefault(key, 0), socketedIn(resources, name), countSocketedGems);
     }
 
     public synchronized void setResourceAmount(String name, int amount) {
@@ -613,15 +637,20 @@ public class ResourcesManager {
     private SharedCounts countsByRecipeName(java.util.Set<String> names, Map<String, Integer> snapshot) {
         SharedCounts out = new SharedCounts(new java.util.HashMap<>());
         Map<String, String> firstByKey = new java.util.HashMap<>();
+        boolean countSocketed = countSocketedGems;
         synchronized (this) {
             for (String name : names) {
                 String key = resolve(name);
-                if (key == null) {
+                int socketed = socketedIn(snapshot, name);
+                // Spellings share a balance by their tracked key, or by the socketed key when only that is tracked.
+                String shared = key != null ? key : socketed > 0 ? resolve(ItemNames.socketed(name)) : null;
+                if (shared == null) {
                     out.put(name, 0);
                     continue;
                 }
-                String first = firstByKey.putIfAbsent(key, name);
-                if (first == null) out.put(name, snapshot.getOrDefault(key, 0));
+                String first = firstByKey.putIfAbsent(shared, name);
+                int loose = key == null ? 0 : snapshot.getOrDefault(key, 0);
+                if (first == null) out.put(name, held(loose, socketed, countSocketed));
                 else out.aliases.put(name, first);
             }
         }

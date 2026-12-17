@@ -156,7 +156,8 @@ public final class ItemIds {
                 if (name != null) counts.merge(name, stack.getCount(), Integer::sum);
             }
         }
-        for (String gem : info.gemNames()) counts.merge(gem, stack.getCount(), Integer::sum);
+        // Kept apart from loose gems: whether they count towards the list is a setting (see ResourcesManager).
+        for (String gem : info.gemNames()) counts.merge(ItemNames.socketed(gem), stack.getCount(), Integer::sum);
     }
 
     /** True for a real SkyBlock item; menu buttons ("Go Back", "Next Page", glass panes) have no ID. */
