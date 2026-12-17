@@ -407,6 +407,14 @@ public class SandboxWidget {
         return recipeTree;
     }
 
+    /** Browser view: the Craftable lines ("3× Refined Diamond"), most first. */
+    public List<String> getCraftableTexts() {
+        List<Line> lines = messages;
+        List<String> texts = new ArrayList<>(lines.size());
+        for (Line line : lines) texts.add(line.text());
+        return texts;
+    }
+
     /** "Buy: ..." and "Sell: ..." for the whole list at NPC prices; empty when nothing has a price. */
     public List<String> getNpcPriceLines() {
         return npcPriceLines;

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyblock Shopping List</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1e2128; --border: #2f343e; --text: #e6e6e6; --muted: #9aa0a8;
+    --done: #5fd068; --craft: #f2c94c; --missing: #ef6b6b; --bar: #3a404c; --accent: #6aa8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  #status.bad { color: var(--missing); }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { background: none; border: 1px solid var(--border); color: var(--muted); padding: 3px 10px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; }
+  .tabs button.on { color: var(--text); border-color: var(--accent); }
+  main { display: grid; gap: 10px; padding: 10px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  section h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  section.hidden { display: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  ul ul { padding-left: 16px; border-left: 1px dashed var(--border); margin-left: 6px; }
+  li > .row { display: grid; grid-template-columns: 16px 1fr auto; gap: 4px; align-items: center; padding: 2px 0; }
+  .toggle { cursor: pointer; color: var(--muted); user-select: none; text-align: center; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .done .amt, .done .name { color: var(--done); }
+  .craft .amt { color: var(--craft); }
+  .missing .amt { color: var(--missing); }
+  .uncertain .amt { color: var(--muted); font-style: italic; }
+  .bar { grid-column: 2 / 4; height: 3px; background: var(--bar); border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--done); }
+  .note { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); font-style: italic; }
+  .opts { display: flex; gap: 10px; color: var(--muted); font-size: 12px; }
+  .opts label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  #banners { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+    gap: 6px; z-index: 10; width: min(520px, calc(100% - 20px)); pointer-events: none; }
+  .banner { pointer-events: auto; cursor: pointer; background: #1f3a24; border: 1px solid var(--done); color: var(--text);
+    border-radius: 6px; padding: 8px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: opacity .4s; }
+  .banner.ready { background: #3a331a; border-color: var(--craft); }
+  .banner b { display: block; font-size: 13px; }
+  .banner span { font-size: 13px; color: var(--muted); }
+  .banner.fade { opacity: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shopping list</h1>
+  <div class="tabs">
+    <button data-panel="list" class="on">List</button>
+    <button data-panel="craftable" class="on">Craftable</button>
+    <button data-panel="total" class="on">Total</button>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="opt-banners"> Banners</label>
+    <label><input type="checkbox" id="opt-hide"> Hide completed</label>
+  </div>
+  <span id="status">Connecting…</span>
+</header>
+<div id="banners" aria-live="polite"></div>
+<main>
+  <section id="list"><h2>List</h2><div class="body"></div></section>
+  <section id="craftable"><h2>Craftable</h2><div class="body"></div></section>
+  <section id="total"><h2>Total</h2><div class="body"></div></section>
+</main>
+<script>
+"use strict";
+// Folded rows, by path; kept in this browser only. Top rows start open, rows below start folded, like the HUD.
+const folded = JSON.parse(localStorage.getItem("ssl-folded") || "{}");
+const hidden = JSON.parse(localStorage.getItem("ssl-hidden") || "{}");
+const opts = Object.assign({ banners: true, hideDone: false }, JSON.parse(localStorage.getItem("ssl-opts") || "{}"));
+let etag = null, last = null;
+// Banners: the mod's done / ready notices (by id), and rows that turn done between two updates (by path).
+let lastEventId = null, lastLeft = null;
+
+function fmt(n) { return Number(n).toLocaleString(); }
+function time(ms) {
+  const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), r = m % 60;
+  return (d ? d + "d " : "") + (h ? h + "h " : "") + (d ? "" : r + "m");
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function isFolded(path, depth) { return path in folded ? folded[path] : depth > 0; }
+
+function row(node, path, depth) {
+  const li = el("li");
+  const kids = node.children || [];
+  const fold = kids.length > 0 && isFolded(path, depth);
+  const state = node.left <= 0 ? "done" : node.uncertain ? "uncertain" : node.missing <= 0 ? "craft" : "missing";
+  const r = el("div", "row " + state);
+  const t = el("span", "toggle", kids.length ? (fold ? "▶" : "▼") : "");
+  if (kids.length) t.onclick = () => { folded[path] = !fold; localStorage.setItem("ssl-folded", JSON.stringify(folded)); render(); };
+  r.append(t, el("span", "name", node.name));
+  r.title = node.name;
+  let amt;
+  if (node.left <= 0) amt = "✓ " + fmt(node.required);
+  else {
+    amt = fmt(node.left) + " left";
+    if (node.toCraft > 0) amt += " (" + fmt(node.toCraft) + " craftable)";
+  }
+  if (node.forgeLeftMs) amt += " · " + time(node.forgeLeftMs);
+  r.append(el("span", "amt", amt));
+  const bar = el("div", "bar"), fill = el("i");
+  fill.style.width = Math.round((node.progress || 0) * 100) + "%";
+  bar.append(fill);
+  r.append(bar);
+  li.append(r);
+  if (node.lock && node.left > 0) li.append(el("div", "note", "Needs " + node.lock));
+  const shown = kids.filter(k => !(opts.hideDone && k.left <= 0));
+  if (shown.length && !fold) {
+    const ul = el("ul");
+    kids.forEach((k, i) => { if (shown.includes(k)) ul.append(row(k, path + "/" + i + ":" + k.name, depth + 1)); });
+    li.append(ul);
+  }
+  return li;
+}
+
+function visible(nodes) { return opts.hideDone ? nodes.filter(n => n.left > 0) : nodes; }
+
+function fill(id, build) {
+  const body = document.querySelector("#" + id + " .body");
+  body.replaceChildren(build());
+}
+
+function render() {
+  const d = last;
+  if (!d) return;
+  fill("list", () => {
+    if (!d.list.length) return el("div", "empty", "The shopping list is empty.");
+    const shown = visible(d.list);
+    if (!shown.length) return el("div", "empty", "Everything on the list is done.");
+    const ul = el("ul");
+    d.list.forEach((n, i) => { if (shown.includes(n)) ul.append(row(n, "list/" + i + ":" + n.name, 0)); });
+    return ul;
+  });
+  fill("craftable", () => {
+    if (!d.craftable.length) return el("div", "empty", "Nothing to craft right now.");
+    const ul = el("ul");
+    d.craftable.forEach(line => ul.append(el("li", null, line)));
+    return ul;
+  });
+  fill("total", () => {
+    const kids = d.total && d.total.children ? d.total.children : [];
+    if (!kids.length) return el("div", "empty", "No total to show (turn the Total on in the mod's settings).");
+    const shown = visible(kids);
+    if (!shown.length) return el("div", "empty", "Every raw material is done.");
+    const ul = el("ul");
+    kids.forEach((n, i) => { if (shown.includes(n)) ul.append(row(n, "total/" + i + ":" + n.name, 1)); });
+    return ul;
+  });
+}
+
+function banner(title, text, kind) {
+  if (!opts.banners) return;
+  const box = document.getElementById("banners");
+  const b = el("div", "banner" + (kind === "READY" ? " ready" : ""));
+  b.append(el("b", null, title), el("span", null, text));
+  const close = () => { b.classList.add("fade"); setTimeout(() => b.remove(), 400); };
+  b.onclick = close;
+  setTimeout(close, 8000);
+  box.append(b);
+  while (box.children.length > 4) box.firstChild.remove();
+}
+
+// Rows of the list by name path ("Fine Topaz > Flawed Topaz"), with what is left of each.
+function leftByPath(list) {
+  const out = new Map();
+  const walk = (n, path) => {
+    let key = path ? path + " > " + n.name : n.name;
+    while (out.has(key)) key += "\u200b";
+    out.set(key, n.left);
+    (n.children || []).forEach(k => walk(k, key));
+  };
+  list.forEach(n => walk(n, ""));
+  return out;
+}
+
+function announce(d) {
+  // Entries the mod reports done or ready to craft (an entry it removes on completion shows only here).
+  const events = d.events || [];
+  // The game was restarted: its notices are numbered from 1 again.
+  if (lastEventId !== null && events.length && events[events.length - 1].id < lastEventId) lastEventId = 0;
+  if (lastEventId !== null) {
+    events.filter(e => e.id > lastEventId).forEach(e => banner(e.title, e.message, e.kind));
+  }
+  events.forEach(e => { lastEventId = Math.max(lastEventId || 0, e.id); });
+  if (lastEventId === null) lastEventId = 0;
+  // Ingredient rows that became done since the last update; top-level entries are left to the mod's notices.
+  const now = leftByPath(d.list);
+  if (lastLeft) {
+    const done = [];
+    now.forEach((left, key) => {
+      if (key.includes(" > ") && left <= 0 && lastLeft.has(key) && lastLeft.get(key) > 0) done.push(key);
+    });
+    if (done.length === 1) banner("Line completed", done[0].replace(/\u200b/g, ""));
+    else if (done.length > 1) banner(done.length + " lines completed",
+      done.slice(0, 4).map(k => k.split(" > ").pop()).join(", ") + (done.length > 4 ? ", …" : ""));
+  }
+  lastLeft = now;
+}
+
+function setStatus(text, bad) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.classList.toggle("bad", !!bad);
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/data.json", { cache: "no-store", headers: etag ? { "If-None-Match": etag } : {} });
+    if (res.status === 200) {
+      etag = res.headers.get("ETag");
+      last = await res.json();
+      announce(last);
+      render();
+    } else if (res.status !== 304) {
+      throw new Error("HTTP " + res.status);
+    }
+    setStatus(last && !last.onSkyblock ? "Not on SkyBlock: showing the last list" : "Live", false);
+  } catch (e) {
+    setStatus("Game not reachable (is Minecraft running with the browser view on?)", true);
+  }
+  setTimeout(poll, 1000);
+}
+
+document.querySelectorAll(".tabs button").forEach(b => {
+  const id = b.dataset.panel;
+  const apply = () => {
+    document.getElementById(id).classList.toggle("hidden", !!hidden[id]);
+    b.classList.toggle("on", !hidden[id]);
+  };
+  b.onclick = () => { hidden[id] = !hidden[id]; localStorage.setItem("ssl-hidden", JSON.stringify(hidden)); apply(); };
+  apply();
+});
+[["opt-banners", "banners"], ["opt-hide", "hideDone"]].forEach(([id, key]) => {
+  const box = document.getElementById(id);
+  box.checked = !!opts[key];
+  box.onchange = () => { opts[key] = box.checked; localStorage.setItem("ssl-opts", JSON.stringify(opts)); render(); };
+});
+poll();
+</script>
+</body>
+</html>

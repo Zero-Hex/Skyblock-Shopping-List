@@ -13,6 +13,7 @@ import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.DropdownStringControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
+import dev.isxander.yacl3.api.controller.IntegerFieldControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.StringControllerBuilder;
 import dev.isxander.yacl3.gui.image.ImageRenderer;
@@ -245,6 +246,27 @@ public final class ConfigScreen {
                     new KeyBindsScreen(screen, Minecraft.getInstance().options)))
                 .build())
             .option(toggle("skyblock-shopping-list.config.advanced.debug", false, widget::isDebugLogging, widget::setDebugLogging))
+            .group(webView())
+            .build();
+    }
+
+    /** Settings > Advanced > Browser view (browser-view branch only). */
+    private static OptionGroup webView() {
+        return OptionGroup.createBuilder()
+            .name(Component.translatable("skyblock-shopping-list.config.web"))
+            .option(Option.<Boolean>createBuilder()
+                .name(Component.translatable("skyblock-shopping-list.config.web.enabled"))
+                .description(OptionDescription.of(Component.translatable("skyblock-shopping-list.config.web.enabled.desc",
+                    WebView.address())))
+                .binding(false, WebView::isEnabled, WebView::setEnabled)
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                .build())
+            .option(Option.<Integer>createBuilder()
+                .name(Component.translatable("skyblock-shopping-list.config.web.port"))
+                .description(OptionDescription.of(Component.translatable("skyblock-shopping-list.config.web.port.desc")))
+                .binding(WebView.DEFAULT_PORT, WebView::getPort, WebView::setPort)
+                .controller(opt -> IntegerFieldControllerBuilder.create(opt).range(1024, 65535))
+                .build())
             .build();
     }
 

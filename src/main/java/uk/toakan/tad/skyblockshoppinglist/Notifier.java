@@ -31,6 +31,8 @@ public final class Notifier {
 
     /** Client-side only; never sent anywhere. Nothing happens outside SkyBlock or when the type is Off. */
     public static void send(Type type, Component title, Component message) {
+        // Browser view: a done or ready entry also shows as a banner on the page, whatever the channel here.
+        if (type == Type.ACHIEVED || type == Type.READY) WebView.event(type.name(), title.getString(), message.getString());
         Channel channel = SandboxWidget.getInstance().getNotifyChannel(type);
         if (channel == Channel.OFF || !SkyblockDetector.isOnSkyblock()) return;
         Minecraft client = Minecraft.getInstance();

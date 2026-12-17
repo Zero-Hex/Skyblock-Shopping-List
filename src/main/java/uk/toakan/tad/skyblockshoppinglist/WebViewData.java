@@ -1,0 +1,101 @@
+package uk.toakan.tad.skyblockshoppinglist;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Browser view only: the JSON the page at {@code /data.json} shows. Built from the same tree and Craftable lines the
+ * HUD draws, so the page never works anything out on its own. Holds no profile id, file path or player name.
+ */
+final class WebViewData {
+    private static final Gson GSON = new Gson();
+
+    private WebViewData() {}
+
+    /**
+     * {@code root} is the HUD's synthetic root (children: Total when shown, then one tree per list entry), or null
+     * when the list is empty. {@code craftable} is the Craftable lines, most first.
+     */
+    /** A done or ready notice the mod sent, numbered so the page shows each once. */
+    record Event(long id, String kind, String title, String message) {}
+
+    static String toJson(RecipeManager.RecipeNode root, List<String> craftable, boolean onSkyblock, long now) {
+        return toJson(root, craftable, List.of(), onSkyblock, now);
+    }
+
+    static String toJson(RecipeManager.RecipeNode root, List<String> craftable, List<Event> events, boolean onSkyblock,
+                         long now) {
+        JsonObject out = new JsonObject();
+        out.addProperty("onSkyblock", onSkyblock);
+        JsonArray list = new JsonArray();
+        JsonObject total = null;
+        if (root != null && root.ingredients != null) {
+            for (RecipeManager.RecipeNode top : root.ingredients) {
+                if (top == null) continue;
+                // The Total is the only top-level row named so; recipes are list entries.
+                if (total == null && "Total".equals(top.name) && list.isEmpty()) {
+                    total = node(top, now, 0);
+                } else {
+                    list.add(node(top, now, 0));
+                }
+            }
+        }
+        out.add("list", list);
+        if (total != null) out.add("total", total);
+        JsonArray lines = new JsonArray();
+        if (craftable != null) for (String line : craftable) lines.add(line);
+        out.add("craftable", lines);
+        JsonArray notices = new JsonArray();
+        if (events != null) {
+            for (Event e : events) {
+                JsonObject o = new JsonObject();
+                o.addProperty("id", e.id());
+                o.addProperty("kind", e.kind());
+                o.addProperty("title", e.title());
+                o.addProperty("message", e.message());
+                notices.add(o);
+            }
+        }
+        out.add("events", notices);
+        return GSON.toJson(out);
+    }
+
+    private static JsonObject node(RecipeManager.RecipeNode node, long now, int depth) {
+        JsonObject o = new JsonObject();
+        o.addProperty("name", node.name);
+        o.addProperty("required", node.required);
+        // Still to get, the missing part plus what can be crafted from held stock (as the HUD's Remaining).
+        o.addProperty("left", Math.max(0L, node.left(false)));
+        o.addProperty("missing", Math.max(0, node.amount));
+        o.addProperty("toCraft", Math.max(0, node.toCraft));
+        o.addProperty("progress", Math.max(0f, Math.min(1f, node.progress)));
+        if (node.uncertain) o.addProperty("uncertain", true);
+        if (node.cooking) o.addProperty("cooking", true);
+        long forge = node.forgeLeft(now);
+        if (forge > 0) o.addProperty("forgeLeftMs", forge);
+        if (node.ownLock != null && !node.ownLock.isEmpty()) o.addProperty("lock", node.ownLock);
+        if (node.ingredients != null && !node.ingredients.isEmpty() && depth < RecipeManager.MAX_DEPTH) {
+            JsonArray children = new JsonArray();
+            for (RecipeManager.RecipeNode child : node.ingredients) {
+                if (child != null) children.add(node(child, now, depth + 1));
+            }
+            o.add("children", children);
+        }
+        return o;
+    }
+
+    /**
+     * True when the Host header names this machine's loopback on our port. Turns away pages on other sites that
+     * point their own host name at 127.0.0.1 (DNS rebinding) to read the list.
+     */
+    static boolean hostAllowed(String host, int port) {
+        if (host == null) return false;
+        String h = host.trim().toLowerCase(Locale.ROOT);
+        String p = ":" + port;
+        return h.equals("127.0.0.1" + p) || h.equals("localhost" + p) || h.equals("[::1]" + p);
+    }
+}
