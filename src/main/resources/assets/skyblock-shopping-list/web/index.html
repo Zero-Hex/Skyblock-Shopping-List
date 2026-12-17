@@ -165,10 +165,11 @@ function banner(title, text, kind) {
   const b = el("div", "banner" + (kind === "READY" ? " ready" : ""));
   b.append(el("b", null, title), el("span", null, text));
   const close = () => { b.classList.add("fade"); setTimeout(() => b.remove(), 400); };
+  // Stays until clicked, so one isn't missed while looking at the game; past 6 the oldest goes.
   b.onclick = close;
-  setTimeout(close, 8000);
+  b.title = "Click to close";
   box.append(b);
-  while (box.children.length > 4) box.firstChild.remove();
+  while (box.children.length > 6) box.firstChild.remove();
 }
 
 // Rows of the list by name path ("Fine Topaz > Flawed Topaz"), with how many are still missing of each.
