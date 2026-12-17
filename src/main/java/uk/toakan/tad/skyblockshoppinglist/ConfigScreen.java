@@ -299,6 +299,8 @@ public final class ConfigScreen {
                     (s, v) -> s.titleAlign = v))
                 .option(size("skyblock-shopping-list.config.text.row_size", d.textScale,
                     s -> s.textScale, (s, v) -> s.textScale = v))
+                .option(align("skyblock-shopping-list.config.text.row_align", d.rowAlign, s -> s.rowAlign,
+                    (s, v) -> s.rowAlign = v))
                 .option(size("skyblock-shopping-list.config.text.craftable_size", d.craftableScale,
                     s -> s.craftableScale, (s, v) -> s.craftableScale = v))
                 .option(align("skyblock-shopping-list.config.text.craftable_align", d.craftableAlign, s -> s.craftableAlign,

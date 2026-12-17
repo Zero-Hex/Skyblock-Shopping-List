@@ -1861,14 +1861,18 @@ public class SandboxWidget {
         HudStyle style = HudStyle.get();
         Minecraft client = Minecraft.getInstance();
         int unitIndent = Math.max(2, Math.round(style.indent * currentTreeScale));
-        int indent = (level - currentBaseLevel) * unitIndent;
+        int contentWidth = currentPanelWidth - 2 * currentPadding;
+        RowLayout.Span span = RowLayout.span(contentWidth, (level - currentBaseLevel) * unitIndent);
+        int indent = span.indent();
         boolean hasEnough = node.amount <= 0 && node.toCraft <= 0 && !node.cooking;
         String nodeKey = makePathKey(pathKey, node.name);
         boolean isExpanded = isExpandedForDraw(nodeKey);
         boolean hasChildren = hasVisibleChildren(node, level);
         boolean showRemaining = isShowRemaining();
         int nodeHeight = currentNodeLineHeight;
-        int nodeWidth = Math.max(100, currentPanelWidth - 2 * currentPadding) - indent;
+        // Never past the panel's right edge, where the panel cuts drawing off (a narrow side panel used to get
+        // 100-wide rows, so the end of their text was cut).
+        int nodeWidth = span.width();
         boolean uncertain = isUncertain(node);
         int statusColor = uncertain ? UNCERTAIN_COLOR : progressColor(node, showRemaining);
 
@@ -1920,23 +1924,32 @@ public class SandboxWidget {
         // scale; a row on a shown level without an icon keeps the gap, so the names line up.
         int iconSize = showsIcon(node, level) ? Math.min(nodeHeight, 16) : 0;
         int iconSpace = iconSize > 0 ? iconSize + 2 : 0;
-        int maxTextWidth = Math.max(10, nodeWidth - iconOffset - iconSpace);
+        // Settings > Text > Row alignment. Centred and right text keep a small gap from the row's right edge, as
+        // left text keeps one from its left edge.
+        HudStyle.Align rowAlign = style.rowAlign;
+        int textEnd = rowAlign == HudStyle.Align.LEFT ? nodeWidth
+            : Math.max(iconOffset + 10, nodeWidth - Math.max(3, Math.round(5 * currentTreeScale)));
+        int maxTextWidth = Math.max(10, textEnd - iconOffset - iconSpace);
         float textScale;
+        int fixedWidth = markWidth + amountWidth + tagWidth + lockWidth + eventWidth;
         if (forge.isEmpty()) {
-            int totalTextWidth = markWidth + amountWidth + name.width() + tagWidth + lockWidth + eventWidth;
-            textScale = Math.min(rowScale, (float) maxTextWidth / Math.max(1, totalTextWidth));
+            textScale = Math.min(rowScale, (float) maxTextWidth / Math.max(1, fixedWidth + name.width()));
         } else {
-            // The forge time always shows; a long name is cut short to make room instead of shrinking the row.
-            textScale = rowScale;
-            int room = Math.round(maxTextWidth / rowScale) - markWidth - amountWidth - tagWidth - lockWidth - eventWidth;
+            // The forge time always shows; a long name is cut short to make room instead of shrinking the row,
+            // unless the amount and time alone don't fit, which shrinks the row as other rows do.
+            int minName = style.prepared("...", nameColor, bold).width();
+            textScale = Math.min(rowScale, (float) maxTextWidth / Math.max(1, fixedWidth + minName));
+            int room = (int) Math.floor(maxTextWidth / textScale) - fixedWidth;
             // Kept by the style, so a frame measures nothing new.
             name = style.fitted(node.name, nameColor, bold, room);
         }
         int nameWidth = name.width();
         int nameX = markWidth + amountWidth + Math.round(iconSpace / textScale);
+        float textWidth = (nameX + nameWidth + tagWidth + lockWidth + eventWidth) * textScale;
+        float textX = RowLayout.textX(rowAlign, nodeWidth, iconOffset, textEnd, textWidth);
 
         context.pose().pushMatrix();
-        context.pose().translate(x + indent + iconOffset, textY(y, nodeHeight, textScale));
+        context.pose().translate(x + indent + textX, textY(y, nodeHeight, textScale));
         context.pose().scale(textScale, textScale);
         context.text(client.font, mark.seq(), 0, 0, 0xFFFFFFFF, style.textShadow);
         context.text(client.font, amount.seq(), markWidth, 0, 0xFFFFFFFF, style.textShadow);
@@ -1949,7 +1962,7 @@ public class SandboxWidget {
             ItemStack icon = ItemIcons.icon(node.name);
             if (!icon.isEmpty()) {
                 context.pose().pushMatrix();
-                context.pose().translate(x + indent + iconOffset + (markWidth + amountWidth) * textScale,
+                context.pose().translate(x + indent + textX + (markWidth + amountWidth) * textScale,
                     y + (nodeHeight - iconSize) / 2f);
                 context.pose().scale(iconSize / 16f, iconSize / 16f);
                 context.fakeItem(icon, 0, 0);
@@ -1963,7 +1976,7 @@ public class SandboxWidget {
                 if (isHiddenRow(child, level + 1)) continue;
                 if (style.showTreeLines) {
                     int lineStartX = x + indent + Math.max(4, Math.round(6 * currentTreeScale));
-                    int childIndentX = x + indent + unitIndent;
+                    int childIndentX = x + RowLayout.span(contentWidth, (level + 1 - currentBaseLevel) * unitIndent).indent();
                     int vertLen = Math.max(3, nodeHeight / 2);
                     context.fill(lineStartX, y - currentRowGap, lineStartX + 1, y + vertLen, style.treeLines);
                     context.fill(lineStartX, y + vertLen, childIndentX, y + vertLen + 1, style.treeLines);
