@@ -89,7 +89,7 @@ The mod only runs on Hypixel SkyBlock. It uses the official Hypixel Mod API's lo
 
 ## Hypixel rules
 Skyblock Shopping List is designed to stay within the [Hypixel Allowed Modifications](https://support.hypixel.net/hc/en-us/articles/6472550754962-Hypixel-Allowed-Modifications) guidelines:
-- It is read-only. It looks at screens you open and chat messages you receive (only Hypixel's own `[Sacks]` summaries, `PRISTINE!` gem drops and `Profile ID` line, matched exactly so player chat can't trigger them), and never sends packets or chat messages to the server. The one command it sends is `/viewrecipe <item ID>` (or `/recipe <item>` when the ID isn't known, and for pets), once, when you click the **R** button on a shopping list entry, and only on SkyBlock. It never hides or changes a message.
+- It is read-only. It looks at screens you open and chat messages you receive (only Hypixel's own `[Sacks]` summaries and `Profile ID` line, matched exactly so player chat can't trigger them), and never sends packets or chat messages to the server. The one command it sends is `/viewrecipe <item ID>` (or `/recipe <item>` when the ID isn't known, and for pets), once, when you click the **R** button on a shopping list entry, and only on SkyBlock. It never hides or changes a message.
 - It does not automate anything: no clicking, crafting, moving items or opening menus for you.
 - The HUD only shows your own items and recipe arithmetic.
 
@@ -146,7 +146,7 @@ The jar is written to `build/libs/`. `./gradlew runClient` starts a development 
 
 ## Known limitations
 - Items are matched by their SkyBlock ID where the item has one, so reforges and stars don't matter. Items without an ID (some sack and menu icons) fall back to their name, with colour codes and stat symbols ignored.
-- Sack contents only resync when you open a sack; between opens they follow the `[Sacks]` chat summaries, so keep those enabled in your SkyBlock settings. Gems from Pristine procs are counted from their own `PRISTINE!` chat message once you have opened your Gemstones Sack. If no sack has been opened for an hour while the list has items, a message reminds you (Settings > Notifications > Sack reminder).
+- Sack contents only resync when you open a sack; between opens they follow the `[Sacks]` chat summaries, so keep those enabled in your SkyBlock settings. If no sack has been opened for an hour while the list has items, a message reminds you (Settings > Notifications > Sack reminder).
 - Recipes cover what the NEU repository lists as crafting, forge, NPC shop and Kat upgrade recipes. Pets that only drop have no recipe.
 
 ## Modified version (Zero-Hex fork)

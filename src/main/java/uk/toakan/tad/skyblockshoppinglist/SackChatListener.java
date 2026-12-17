@@ -15,9 +15,8 @@ import java.util.regex.Pattern;
 /**
  * Reads Hypixel's periodic "[Sacks] +12 items, -3 items. (Last 30s.)" chat summary. Items that go
  * straight into sacks while mining only show up here. The per-item changes are in the hover text of the
- * "+N items" / "-N items" parts, one per line ("+64 Coal (Mining Sack)"). Also reads Pristine gem drops
- * ({@link PristineDrops}), which go straight into the Gemstones Sack. Observes messages only; never cancels or
- * edits them.
+ * "+N items" / "-N items" parts, one per line ("+64 Coal (Mining Sack)"). Observes messages only; never
+ * cancels or edits them.
  */
 public final class SackChatListener {
     /**
@@ -27,9 +26,6 @@ public final class SackChatListener {
     private static final Pattern SACKS_MESSAGE = Pattern.compile("^\\[Sacks] [+-][\\d,]+ items?.*\\(Last \\d+s\\.\\)$");
     /** "+1,234 Enchanted Coal (Mining Sack)": optional sign, count, item name, optional sack name. */
     private static final Pattern ITEM_LINE = Pattern.compile("^\\s*([+-]?)([\\d,]+)\\s+(.+?)(?:\\s+\\([^()]*\\))?\\s*$");
-
-    /** Pristine gems counted from their own message, so the "[Sacks]" summary doesn't count them again. */
-    private static final PristineDrops PRISTINE = new PristineDrops();
 
     private SackChatListener() {}
 
@@ -50,7 +46,6 @@ public final class SackChatListener {
 
     private static void onGameMessage(Component message) {
         String text = message.getString().strip();
-        if (readPristine(text)) return;
         if (!SACKS_MESSAGE.matcher(text).matches()) return;
 
         // A set of texts: several parts of the message can carry their own copy of the same hover list.
@@ -63,27 +58,8 @@ public final class SackChatListener {
             ShoppingList.debug("Unrecognised [Sacks] message: {} | hover: {}", text, hoverTexts);
             return;
         }
-        Map<String, Integer> fresh = PRISTINE.discount(deltas, System.currentTimeMillis());
-        ShoppingList.debug("[Sacks] read: {} (new after Pristine drops: {})", deltas, fresh);
-        SackReader.getInstance().applyChatDeltas(fresh);
-    }
-
-    /**
-     * Counts the gems of a "PRISTINE! You found ❈ Flawed Amethyst Gemstone x2!" message, which go straight into
-     * the Gemstones Sack. Only once that sack has been read: without one the gems land in the inventory, which is
-     * counted from there. Returns whether {@code text} was such a message.
-     */
-    private static boolean readPristine(String text) {
-        Map.Entry<String, Integer> drop = PristineDrops.parse(text);
-        if (drop == null) return false;
-        if (!SackReader.getInstance().isSackItemRead(drop.getKey())) {
-            ShoppingList.debug("Pristine drop not counted, Gemstones Sack not read yet: {}", text);
-            return true;
-        }
-        ShoppingList.debug("Pristine drop: {} x{}", drop.getKey(), drop.getValue());
-        PRISTINE.counted(drop.getKey(), drop.getValue(), System.currentTimeMillis());
-        SackReader.getInstance().applyChatDeltas(Map.of(drop.getKey(), drop.getValue()));
-        return true;
+        ShoppingList.debug("[Sacks] read: {}", deltas);
+        SackReader.getInstance().applyChatDeltas(deltas);
     }
 
     /** Item name to signed change, from the hover lists of a "[Sacks]" message ("+64 Coal (Mining Sack)"). */
