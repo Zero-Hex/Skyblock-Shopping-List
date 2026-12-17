@@ -78,6 +78,8 @@
   "skyblock-shopping-list.config.list.auto_remove.desc": "Take a recipe off the list once you have made the amount you asked for.",
   "skyblock-shopping-list.config.list.deepest_first": "Deepest steps first",
   "skyblock-shopping-list.config.list.deepest_first.desc": "Give items you hold or have cooking in the Forge to the step you make first (the deepest one in a recipe tree) instead of the first row that needs them.",
+  "skyblock-shopping-list.config.list.count_socketed": "Count socketed gems",
+  "skyblock-shopping-list.config.list.count_socketed.desc": "Count gemstones socketed in your gear as gems you hold. Off: only loose gems count towards your list. After updating, open your wardrobe pages and any backpack holding socketed gear once so their counts move over.",
   "skyblock-shopping-list.config.list.item_list_button": "SkyBlock Item List button",
   "skyblock-shopping-list.config.list.item_list_button.desc": "With the SkyBlock Item List mod installed, show a ☰ button on its recipes that adds the item to your shopping list.",
   "skyblock-shopping-list.config.notifications": "Notifications",
