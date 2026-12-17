@@ -120,6 +120,7 @@ public final class HudStyle {
     public float forgingScale = 1.0f;
     public float mobDropsScale = 1.0f;
     public Align titleAlign = Align.CENTRE;
+    public Align rowAlign = Align.LEFT;
     public Align craftableAlign = Align.CENTRE;
     public Align forgingAlign = Align.CENTRE;
     public Align mobDropsAlign = Align.CENTRE;
@@ -325,6 +326,7 @@ public final class HudStyle {
         hudScale = clamp(hudScale, 50, 300);
         magicFind = clamp(magicFind, 0, 1000);
         if (titleAlign == null) titleAlign = Align.CENTRE;
+        if (rowAlign == null) rowAlign = Align.LEFT;
         if (craftableAlign == null) craftableAlign = Align.CENTRE;
         if (forgingAlign == null) forgingAlign = Align.CENTRE;
         if (mobDropsAlign == null) mobDropsAlign = Align.CENTRE;
