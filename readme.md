@@ -126,7 +126,7 @@ Each SkyBlock profile keeps its own data in `profiles/<account>/<profile>/`, so 
 - `neu-repo-extracted/`: the unpacked NEU repository, only while it is being parsed (deleted afterwards)
 
 ## Network access
-On startup the mod downloads the [NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) archive from GitHub (`codeload.github.com`) to get recipes. The request is a plain GET with an ETag, so unchanged data is not downloaded again. It then reads NPC sell prices from Hypixel's public, keyless item list (`api.hypixel.net/v2/resources/skyblock/items`, about 2 MB compressed); it asks with the date of the copy it has, so the list is only downloaded again when Hypixel changed it, and only the prices are kept. No player data is sent anywhere.
+On startup the mod downloads the [NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) archive from GitHub (`codeload.github.com`) to get recipes. In this fork the archive is pinned to one reviewed commit (`NEU_REPO_COMMIT` in `RemoteRecipeFetcher`), so the data only changes when that value is bumped; an existing `remote_sources.json` that still names the unpinned master URL is switched to the pinned one. The request is a plain GET with an ETag, so unchanged data is not downloaded again. It then reads NPC sell prices from Hypixel's public, keyless item list (`api.hypixel.net/v2/resources/skyblock/items`, about 2 MB compressed); it asks with the date of the copy it has, so the list is only downloaded again when Hypixel changed it, and only the prices are kept. No player data is sent anywhere.
 
 The sources are listed in `remote_sources.json`. Only `https` URLs and local files are accepted. The archive is unpacked to `neu-repo-extracted/` with path-traversal, entry-count and size limits, then parsed as JSON and deleted again. Nothing from it is executed.
 
@@ -148,6 +148,12 @@ The jar is written to `build/libs/`. `./gradlew runClient` starts a development 
 - Items are matched by their SkyBlock ID where the item has one, so reforges and stars don't matter. Items without an ID (some sack and menu icons) fall back to their name, with colour codes and stat symbols ignored.
 - Sack contents only resync when you open a sack; between opens they follow the `[Sacks]` chat summaries, so keep those enabled in your SkyBlock settings. If no sack has been opened for an hour while the list has items, a message reminds you (Settings > Notifications > Sack reminder).
 - Recipes cover what the NEU repository lists as crafting, forge, NPC shop and Kat upgrade recipes. Pets that only drop have no recipe.
+
+## Modified version (Zero-Hex fork)
+This is a modified version of Skyblock Shopping List by Tad (Toakan), based on Inventory Reader by Scholiboi. Changes
+(December 2026): the NotEnoughUpdates-REPO download is pinned to a reviewed commit instead of the moving master
+branch, and the GitHub Actions used by the workflows are pinned to commit SHAs. Version numbers carry a `+zerohex.N`
+suffix. Before distributing a build of this fork, give it its own name, mod id and icon (see `NOTICE`, term 3).
 
 ## License and attribution
 - Code: GPL-3.0-only (see `LICENSE`) with additional terms under GPLv3 section 7 (see `NOTICE`): keep the credits to both authors, mark modified versions as changed, and give a modified version its own name, mod id and icon.

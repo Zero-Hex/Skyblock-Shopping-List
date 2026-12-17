@@ -106,6 +106,7 @@ public class FilePathManager {
         migrateVersionedResources();
         cleanupStaleFiles();
         if (!REMOTE_SOURCES_JSON.exists()) initializeRemoteSourcesConfig();
+        else pinLegacyNeuSource();
         // Item names are added to the profile's resources once ProfileManager knows the profile.
         RecipeManager.getInstance().reload();
         RemoteRecipeFetcher.fetchAsync();
@@ -224,6 +225,24 @@ public class FilePathManager {
         Map<String, Object> cfg = new LinkedHashMap<>();
         cfg.put("sources", List.of(neu));
         JsonFiles.write(REMOTE_SOURCES_JSON, cfg);
+    }
+
+    /**
+     * Swaps the unpinned NEU master URL that earlier versions wrote for the pinned commit URL. Sources the player
+     * set themselves are left alone.
+     */
+    private static void pinLegacyNeuSource() {
+        Map<String, Object> cfg = JsonFiles.read(REMOTE_SOURCES_JSON, new com.google.gson.reflect.TypeToken<Map<String, Object>>(){}.getType());
+        if (cfg == null || !(cfg.get("sources") instanceof List<?> sources)) return;
+        boolean changed = false;
+        for (Object o : sources) {
+            if (o instanceof Map<?, ?> m && RemoteRecipeFetcher.LEGACY_NEU_REPO_URL.equals(m.get("url"))) {
+                @SuppressWarnings("unchecked") Map<String, Object> entry = (Map<String, Object>) m;
+                entry.put("url", RemoteRecipeFetcher.DEFAULT_NEU_REPO_URL);
+                changed = true;
+            }
+        }
+        if (changed) JsonFiles.write(REMOTE_SOURCES_JSON, cfg);
     }
 
     /** Items tracked even before any recipe data is available. */

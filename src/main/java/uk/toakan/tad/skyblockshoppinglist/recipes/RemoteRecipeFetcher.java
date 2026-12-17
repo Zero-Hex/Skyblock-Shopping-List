@@ -38,7 +38,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RemoteRecipeFetcher {
     private static final Logger LOGGER = LoggerFactory.getLogger(ShoppingList.MOD_ID + "/RemoteRecipeFetcher");
     private static final Gson GSON = new Gson();
-    public static final String DEFAULT_NEU_REPO_URL = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master";
+    /**
+     * NotEnoughUpdates-REPO commit the recipes are read from. Pinned (Zero-Hex fork) so the downloaded data can't
+     * change until a new commit has been reviewed and this value bumped.
+     */
+    public static final String NEU_REPO_COMMIT = "6654b4691d6a1a5b9cd76b012df0c550b0832e29";
+    public static final String DEFAULT_NEU_REPO_URL = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/" + NEU_REPO_COMMIT;
+    /** The unpinned master URL that earlier versions wrote into remote_sources.json; replaced by {@link #DEFAULT_NEU_REPO_URL}. */
+    public static final String LEGACY_NEU_REPO_URL = "https://codeload.github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/zip/refs/heads/master";
     /**
      * Bump when the way recipes are extracted from the repo changes, so cached snapshots are rebuilt
      * even if the remote reports "not modified".
