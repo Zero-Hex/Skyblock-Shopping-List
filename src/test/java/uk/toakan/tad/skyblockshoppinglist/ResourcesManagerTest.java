@@ -16,6 +16,15 @@ class ResourcesManagerTest {
         "Low", Map.of("Raw", 1));
 
     @Test
+    void socketedGemsCountOnlyWhenTheSettingIsOn() {
+        // 47 loose Fine Topaz and 4 socketed in gear, with a Have total goal of 80: 33 to get, not 29.
+        assertEquals(47, ResourcesManager.held(47, 4, false));
+        assertEquals(33, 80 - ResourcesManager.held(47, 4, false));
+        assertEquals(51, ResourcesManager.held(47, 4, true));
+        assertEquals(Integer.MAX_VALUE, ResourcesManager.held(Integer.MAX_VALUE, 4, true));
+    }
+
+    @Test
     void heightCountsCraftingStepsUnderAnItem() {
         Map<String, Integer> memo = new HashMap<>();
         assertEquals(3, ResourcesManager.height("Top", RECIPES, memo, 0));
