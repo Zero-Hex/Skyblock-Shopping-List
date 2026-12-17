@@ -75,8 +75,8 @@ const folded = JSON.parse(localStorage.getItem("ssl-folded") || "{}");
 const hidden = JSON.parse(localStorage.getItem("ssl-hidden") || "{}");
 const opts = Object.assign({ banners: true, hideDone: false }, JSON.parse(localStorage.getItem("ssl-opts") || "{}"));
 let etag = null, last = null;
-// Banners: the mod's done / ready notices (by id), and rows that turn done between two updates (by path).
-let lastEventId = null, lastLeft = null;
+// Banners: the mod's done / ready notices (by id), and rows with nothing left missing since the last update (by path).
+let lastEventId = null, lastMissing = null;
 
 function fmt(n) { return Number(n).toLocaleString(); }
 function time(ms) {
@@ -171,13 +171,13 @@ function banner(title, text, kind) {
   while (box.children.length > 4) box.firstChild.remove();
 }
 
-// Rows of the list by name path ("Fine Topaz > Flawed Topaz"), with what is left of each.
-function leftByPath(list) {
+// Rows of the list by name path ("Fine Topaz > Flawed Topaz"), with how many are still missing of each.
+function missingByPath(list) {
   const out = new Map();
   const walk = (n, path) => {
     let key = path ? path + " > " + n.name : n.name;
     while (out.has(key)) key += "\u200b";
-    out.set(key, n.left);
+    out.set(key, n.missing);
     (n.children || []).forEach(k => walk(k, key));
   };
   list.forEach(n => walk(n, ""));
@@ -194,18 +194,20 @@ function announce(d) {
   }
   events.forEach(e => { lastEventId = Math.max(lastEventId || 0, e.id); });
   if (lastEventId === null) lastEventId = 0;
-  // Ingredient rows that became done since the last update; top-level entries are left to the mod's notices.
-  const now = leftByPath(d.list);
-  if (lastLeft) {
+  // Ingredient rows with nothing missing any more (held, or craftable from held stock, the way a folded HUD row
+  // with "Folded rows count craftable" turns green); top-level entries are left to the mod's notices.
+  const now = missingByPath(d.list);
+  if (lastMissing) {
     const done = [];
-    now.forEach((left, key) => {
-      if (key.includes(" > ") && left <= 0 && lastLeft.has(key) && lastLeft.get(key) > 0) done.push(key);
+    now.forEach((missing, key) => {
+      if (key.includes(" > ") && missing <= 0 && lastMissing.has(key) && lastMissing.get(key) > 0) done.push(key);
     });
+    if (done.length) console.info("Skyblock Shopping List: lines completed", done);
     if (done.length === 1) banner("Line completed", done[0].replace(/\u200b/g, ""));
     else if (done.length > 1) banner(done.length + " lines completed",
       done.slice(0, 4).map(k => k.split(" > ").pop()).join(", ") + (done.length > 4 ? ", …" : ""));
   }
-  lastLeft = now;
+  lastMissing = now;
 }
 
 function setStatus(text, bad) {
@@ -244,7 +246,13 @@ document.querySelectorAll(".tabs button").forEach(b => {
 [["opt-banners", "banners"], ["opt-hide", "hideDone"]].forEach(([id, key]) => {
   const box = document.getElementById(id);
   box.checked = !!opts[key];
-  box.onchange = () => { opts[key] = box.checked; localStorage.setItem("ssl-opts", JSON.stringify(opts)); render(); };
+  box.onchange = () => {
+    opts[key] = box.checked;
+    localStorage.setItem("ssl-opts", JSON.stringify(opts));
+    render();
+    // Shows what a banner looks like, so it's clear they can appear in this browser.
+    if (key === "banners" && box.checked) banner("Banners on", "One shows here when a line is completed.");
+  };
 });
 poll();
 </script>
