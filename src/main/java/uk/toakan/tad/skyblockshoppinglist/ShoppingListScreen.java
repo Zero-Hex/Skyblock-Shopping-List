@@ -498,7 +498,8 @@ public class ShoppingListScreen extends Screen {
         int statusColor = SandboxWidget.progressColor(node, showRemaining);
         int nameColor = level == 0 ? style.rootText : hasEnough ? style.itemText : statusColor;
         boolean bold = level == 0 && style.boldRootNames;
-        Component amount = style.text(SandboxWidget.amountText(node) + " ", statusColor, false);
+        Component amount = style.text(SandboxWidget.amountText(node, SandboxWidget.isFolded(node, isExpanded)) + " ",
+            statusColor, false);
         int amountX = rowX + (hasChildren ? 25 : 10);
         context.text(font, amount, amountX, y + 4, 0xFFFFFFFF, style.textShadow);
 

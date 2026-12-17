@@ -148,6 +148,11 @@ public final class HudStyle {
     public ForgeTimes forgeTimes = ForgeTimes.ALL;
     /** Done ingredient rows (green) aren't drawn on the HUD. */
     public boolean hideFinished = true;
+    /**
+     * A folded row (its steps not shown) counts what you can craft from held materials as done, so held lower tiers
+     * show as the item they make (720 Flawed Topaz as 9 Fine).
+     */
+    public boolean foldedCountsCraftable = true;
     /** Progress bars on the recipe trees, and separately on the Total. */
     public ProgressBars progressBars = ProgressBars.OFF;
     public ProgressBars totalProgressBars = ProgressBars.OFF;
@@ -288,6 +293,7 @@ public final class HudStyle {
         eventDrops = from.eventDrops;
         forgeTimes = from.forgeTimes;
         hideFinished = from.hideFinished;
+        foldedCountsCraftable = from.foldedCountsCraftable;
         progressBars = from.progressBars;
         totalProgressBars = from.totalProgressBars;
         itemIcons = from.itemIcons;

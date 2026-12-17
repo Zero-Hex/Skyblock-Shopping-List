@@ -182,6 +182,8 @@ public final class ConfigScreen {
                     s -> s.shortNumbers, (s, v) -> s.shortNumbers = v))
                 .option(toggle("skyblock-shopping-list.config.rows.hide_finished", d.hideFinished,
                     s -> s.hideFinished, (s, v) -> s.hideFinished = v))
+                .option(toggle("skyblock-shopping-list.config.rows.folded_counts_craftable", d.foldedCountsCraftable,
+                    s -> s.foldedCountsCraftable, (s, v) -> s.foldedCountsCraftable = v))
                 .option(progressBars("skyblock-shopping-list.config.rows.progress_bars", d.progressBars,
                     s -> s.progressBars, (s, v) -> s.progressBars = v))
                 .option(progressBars("skyblock-shopping-list.config.rows.total_progress_bars", d.totalProgressBars,
