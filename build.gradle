@@ -3,7 +3,8 @@ plugins {
 	id 'maven-publish'
 }
 
-version = project.mod_version
+// browser-view branch: its jars are told apart from master's by the .web ending.
+version = project.mod_version + '.web'
 group = project.maven_group
 
 base {

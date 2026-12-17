@@ -123,6 +123,7 @@ public class ShoppingListClient implements ClientModInitializer {
         WelcomeManager.initialize();
         SandboxWidget.getInstance();
         HudPresets.migrate();
+        WebView.register();
         ShoppingList.debug("Initialized {} client components", ShoppingList.NAME);
     }
 
