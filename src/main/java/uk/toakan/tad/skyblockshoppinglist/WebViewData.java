@@ -20,7 +20,15 @@ final class WebViewData {
      * {@code root} is the HUD's synthetic root (children: Total when shown, then one tree per list entry), or null
      * when the list is empty. {@code craftable} is the Craftable lines, most first.
      */
+    /** A done or ready notice the mod sent, numbered so the page shows each once. */
+    record Event(long id, String kind, String title, String message) {}
+
     static String toJson(RecipeManager.RecipeNode root, List<String> craftable, boolean onSkyblock, long now) {
+        return toJson(root, craftable, List.of(), onSkyblock, now);
+    }
+
+    static String toJson(RecipeManager.RecipeNode root, List<String> craftable, List<Event> events, boolean onSkyblock,
+                         long now) {
         JsonObject out = new JsonObject();
         out.addProperty("onSkyblock", onSkyblock);
         JsonArray list = new JsonArray();
@@ -41,6 +49,18 @@ final class WebViewData {
         JsonArray lines = new JsonArray();
         if (craftable != null) for (String line : craftable) lines.add(line);
         out.add("craftable", lines);
+        JsonArray notices = new JsonArray();
+        if (events != null) {
+            for (Event e : events) {
+                JsonObject o = new JsonObject();
+                o.addProperty("id", e.id());
+                o.addProperty("kind", e.kind());
+                o.addProperty("title", e.title());
+                o.addProperty("message", e.message());
+                notices.add(o);
+            }
+        }
+        out.add("events", notices);
         return GSON.toJson(out);
     }
 

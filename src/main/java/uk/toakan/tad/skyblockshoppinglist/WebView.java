@@ -45,6 +45,10 @@ public final class WebView {
     private static Object server;
     /** Why the view isn't running though it is on ("" when it runs or is off). */
     private static volatile String problem = "";
+    /** Latest done / ready notices, oldest first, for the page's banners. Only touched under {@link #EVENTS}. */
+    private static final java.util.ArrayDeque<WebViewData.Event> EVENTS = new java.util.ArrayDeque<>();
+    private static long lastEventId = 0;
+    private static final int MAX_EVENTS = 20;
 
     private WebView() {}
 
@@ -89,6 +93,21 @@ public final class WebView {
     }
 
     public static String problem() { return problem; }
+
+    /** Keeps a done / ready notice for the page while the view runs. Never blocks; drops the oldest past 20. */
+    public static void event(String kind, String title, String message) {
+        if (!isRunning()) return;
+        synchronized (EVENTS) {
+            EVENTS.addLast(new WebViewData.Event(++lastEventId, kind, title, message));
+            while (EVENTS.size() > MAX_EVENTS) EVENTS.removeFirst();
+        }
+    }
+
+    static List<WebViewData.Event> events() {
+        synchronized (EVENTS) {
+            return List.copyOf(EVENTS);
+        }
+    }
 
     static boolean validPort(int port) { return port >= 1024 && port <= 65535; }
 
@@ -228,7 +247,7 @@ public final class WebView {
         private static String data() {
             SandboxWidget widget = SandboxWidget.getInstance();
             List<String> craftable = widget.getCraftableTexts();
-            return WebViewData.toJson(widget.getDisplayRoot(), craftable, SkyblockDetector.isOnSkyblock(),
+            return WebViewData.toJson(widget.getDisplayRoot(), craftable, events(), SkyblockDetector.isOnSkyblock(),
                 System.currentTimeMillis());
         }
 

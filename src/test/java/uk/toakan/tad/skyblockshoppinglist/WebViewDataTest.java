@@ -47,6 +47,18 @@ class WebViewDataTest {
     }
 
     @Test
+    void eventsAreListedInOrder() {
+        JsonObject json = JsonParser.parseString(WebViewData.toJson(null, List.of(), List.of(
+            new WebViewData.Event(1, "READY", "Ready to craft", "1× Fine Topaz Gemstone"),
+            new WebViewData.Event(2, "ACHIEVED", "Achieved", "1× Fine Topaz Gemstone")), true, 0)).getAsJsonObject();
+        assertEquals(2, json.getAsJsonArray("events").size());
+        JsonObject second = json.getAsJsonArray("events").get(1).getAsJsonObject();
+        assertEquals(2, second.get("id").getAsLong());
+        assertEquals("ACHIEVED", second.get("kind").getAsString());
+        assertEquals("1× Fine Topaz Gemstone", second.get("message").getAsString());
+    }
+
+    @Test
     void onlyLoopbackHostsOnThePort() {
         assertTrue(WebViewData.hostAllowed("127.0.0.1:8765", 8765));
         assertTrue(WebViewData.hostAllowed("LOCALHOST:8765", 8765));

@@ -14,6 +14,12 @@ It is kept apart from `master` and brought up to date by merging `master` into i
 The page checks for changes about once a second. Click ▶ / ▼ to fold rows, and the List / Craftable / Total
 buttons to hide panels; both are remembered by the browser.
 
+- **Banners** (on by default): a banner at the top when a line is completed. Ingredient rows that turn done show as
+  "Line completed"; list entries show the mod's own Achieved / Ready to craft notices, even when an entry is removed
+  on completion and even if those notices are Off in game. Banners close after 8 seconds or on a click.
+- **Hide completed** (off by default): leaves out done rows (and what's under them) on the page. The HUD has its own
+  setting for this, Settings > Rows > Hide finished rows.
+
 ## Safety
 
 - Off by default.
