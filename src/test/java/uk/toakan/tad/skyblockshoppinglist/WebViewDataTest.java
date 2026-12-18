@@ -109,4 +109,29 @@ class WebViewDataTest {
         assertFalse(WebViewData.originAllowed("https://evil.example", 8765));
         assertFalse(WebViewData.originAllowed("null", 8765));
     }
+
+    @Test
+    void listsSavedListsAndTheCurrentOne() {
+        JsonObject json = JsonParser.parseString(WebViewData.toJson(null, List.of(), List.of(),
+            List.of("Mining", "Foraging"), "Mining", true, 0)).getAsJsonObject();
+        assertEquals(2, json.getAsJsonArray("saved").size());
+        assertEquals("Foraging", json.getAsJsonArray("saved").get(1).getAsString());
+        assertEquals("Mining", json.get("currentSaved").getAsString());
+        JsonObject none = JsonParser.parseString(WebViewData.toJson(null, List.of(), false, 0)).getAsJsonObject();
+        assertEquals(0, none.getAsJsonArray("saved").size());
+        assertEquals("", none.get("currentSaved").getAsString());
+    }
+
+    @Test
+    void readsANameOnlyWhenItExists() {
+        List<String> saved = List.of("Mining", "Foraging");
+        assertEquals("Mining", WebViewData.parseName("{\"name\":\"Mining\"}", "name", saved));
+        assertEquals("Refined Diamond", WebViewData.parseName("{\"recipe\":\"Refined Diamond\"}", "recipe", KNOWN));
+        assertNull(WebViewData.parseName("{\"name\":\"mining\"}", "name", saved));
+        assertNull(WebViewData.parseName("{\"recipe\":\"Mining\"}", "name", saved));
+        assertNull(WebViewData.parseName("{\"name\":[\"Mining\"]}", "name", saved));
+        assertNull(WebViewData.parseName("{\"name\":3}", "name", saved));
+        assertNull(WebViewData.parseName("not json", "name", saved));
+        assertNull(WebViewData.parseName(null, "name", saved));
+    }
 }

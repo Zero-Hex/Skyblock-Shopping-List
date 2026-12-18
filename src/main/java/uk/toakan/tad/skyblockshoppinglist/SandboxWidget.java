@@ -278,9 +278,13 @@ public class SandboxWidget {
             return;
         }
     }
-    public synchronized void removeFromList(String recipe) {
-        if (!editable()) return;
-        if (shoppingList.removeIf(e -> e.recipe.equals(recipe))) listChanged();
+    /** What a removal did: removed something, found nothing to remove, or waited for the profile (nothing changed). */
+    public enum EditResult { DONE, UNCHANGED, WAITING }
+    public synchronized EditResult removeFromList(String recipe) {
+        if (!editable()) return EditResult.WAITING;
+        if (!shoppingList.removeIf(e -> e.recipe.equals(recipe))) return EditResult.UNCHANGED;
+        listChanged();
+        return EditResult.DONE;
     }
     /**
      * Auto-remove: takes achieved entries off the list the update was worked out for and shows its pop-ups, if
@@ -325,11 +329,12 @@ public class SandboxWidget {
         listChanged();
         return new LoadResult(dropped, skipped);
     }
-    public synchronized void clearList() {
-        if (!editable()) return;
-        if (shoppingList.isEmpty()) return;
+    public synchronized EditResult clearList() {
+        if (!editable()) return EditResult.WAITING;
+        if (shoppingList.isEmpty()) return EditResult.UNCHANGED;
         shoppingList.clear();
         listChanged();
+        return EditResult.DONE;
     }
     public String getCurrentSavedList() {
         return currentSavedList;

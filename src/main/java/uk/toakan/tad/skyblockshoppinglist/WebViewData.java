@@ -34,6 +34,12 @@ final class WebViewData {
 
     static String toJson(RecipeManager.RecipeNode root, List<String> craftable, List<Event> events, boolean onSkyblock,
                          long now) {
+        return toJson(root, craftable, events, List.of(), "", onSkyblock, now);
+    }
+
+    /** As above, plus the names of the saved lists (List tab > Saved lists) and the one last loaded or saved. */
+    static String toJson(RecipeManager.RecipeNode root, List<String> craftable, List<Event> events, List<String> saved,
+                         String currentSaved, boolean onSkyblock, long now) {
         JsonObject out = new JsonObject();
         out.addProperty("onSkyblock", onSkyblock);
         JsonArray list = new JsonArray();
@@ -66,6 +72,10 @@ final class WebViewData {
             }
         }
         out.add("events", notices);
+        JsonArray savedNames = new JsonArray();
+        if (saved != null) for (String name : saved) savedNames.add(name);
+        out.add("saved", savedNames);
+        out.addProperty("currentSaved", currentSaved == null ? "" : currentSaved);
         return GSON.toJson(out);
     }
 
@@ -128,6 +138,24 @@ final class WebViewData {
             if (amount != Math.floor(amount) || amount < 1 || amount > MAX_ADD) return null;
             if (!knownRecipes.contains(recipe)) return null;
             return new AddRequest(recipe, (int) amount);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Reads {"<field>": "<name>"} from the page (a recipe to take off the list, a saved list to delete). Null when it
+     * isn't that, or the name isn't one of {@code allowed} (exact match), so only something that exists is touched.
+     */
+    static String parseName(String body, String field, Collection<String> allowed) {
+        if (body == null || field == null || allowed == null) return null;
+        try {
+            JsonElement parsed = JsonParser.parseString(body);
+            if (!parsed.isJsonObject()) return null;
+            JsonElement n = parsed.getAsJsonObject().get(field);
+            if (n == null || !n.isJsonPrimitive() || !n.getAsJsonPrimitive().isString()) return null;
+            String name = n.getAsString();
+            return allowed.contains(name) ? name : null;
         } catch (RuntimeException e) {
             return null;
         }
