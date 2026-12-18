@@ -130,7 +130,8 @@ Each SkyBlock profile keeps its own data in `profiles/<account>/<profile>/`, so 
 On startup the mod downloads the [NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) archive from GitHub (`codeload.github.com`) to get recipes. In this fork the archive is pinned to one reviewed commit (`NEU_REPO_COMMIT` in `RemoteRecipeFetcher`), so the data only changes when that value is bumped; an existing `remote_sources.json` that still names the unpinned master URL is switched to the pinned one. The request is a plain GET with an ETag, so unchanged data is not downloaded again. It then reads NPC sell prices from Hypixel's public, keyless item list (`api.hypixel.net/v2/resources/skyblock/items`, about 2 MB compressed); it asks with the date of the copy it has, so the list is only downloaded again when Hypixel changed it, and only the prices are kept. No player data is sent anywhere.
 
 The optional [browser view](BROWSER_VIEW.md) (off by default) runs a small web server on `127.0.0.1` only, so no other
-computer can reach it; it serves the list to your own browser and sends nothing out.
+computer can reach it; it serves the list to your own browser, can add recipes to your list from it, and sends
+nothing out.
 
 The sources are listed in `remote_sources.json`. Only `https` URLs and local files are accepted. The archive is unpacked to `neu-repo-extracted/` with path-traversal, entry-count and size limits, then parsed as JSON and deleted again. Nothing from it is executed.
 

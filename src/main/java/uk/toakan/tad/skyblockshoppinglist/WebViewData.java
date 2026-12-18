@@ -2,8 +2,13 @@ package uk.toakan.tad.skyblockshoppinglist;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
@@ -97,5 +102,67 @@ final class WebViewData {
         String h = host.trim().toLowerCase(Locale.ROOT);
         String p = ":" + port;
         return h.equals("127.0.0.1" + p) || h.equals("localhost" + p) || h.equals("[::1]" + p);
+    }
+
+    /** Most the page may add in one go, as in the in-game amount field. */
+    static final int MAX_ADD = 1_000_000;
+
+    /** What the page asks to add: a recipe the mod knows and an amount. */
+    record AddRequest(String recipe, int amount) {}
+
+    /**
+     * Reads the page's {"recipe": ..., "amount": ...}. Null when it isn't that, the recipe isn't one the mod knows
+     * (exact name, as the in-game picker lists it) or the amount is outside 1 to {@link #MAX_ADD}.
+     */
+    static AddRequest parseAdd(String body, Collection<String> knownRecipes) {
+        if (body == null || knownRecipes == null) return null;
+        try {
+            JsonElement parsed = JsonParser.parseString(body);
+            if (!parsed.isJsonObject()) return null;
+            JsonObject o = parsed.getAsJsonObject();
+            JsonElement r = o.get("recipe"), a = o.get("amount");
+            if (r == null || a == null || !r.isJsonPrimitive() || !a.isJsonPrimitive()) return null;
+            if (!r.getAsJsonPrimitive().isString() || !a.getAsJsonPrimitive().isNumber()) return null;
+            String recipe = r.getAsString();
+            double amount = a.getAsDouble();
+            if (amount != Math.floor(amount) || amount < 1 || amount > MAX_ADD) return null;
+            if (!knownRecipes.contains(recipe)) return null;
+            return new AddRequest(recipe, (int) amount);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The page's copy of this launch's code matches, compared in constant time. */
+    static boolean tokenMatches(String given, String expected) {
+        if (given == null || expected == null || expected.isEmpty()) return false;
+        return MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * For a change request: no Origin (some browsers leave it off same-origin requests), or one of this machine's
+     * loopback addresses on our port. Any other site's page is turned away.
+     */
+    static boolean originAllowed(String origin, int port) {
+        if (origin == null) return true;
+        String o = origin.trim().toLowerCase(Locale.ROOT);
+        String p = ":" + port;
+        return o.equals("http://127.0.0.1" + p) || o.equals("http://localhost" + p) || o.equals("http://[::1]" + p);
+    }
+
+    /** The recipe names for the page's search, as a JSON array. */
+    static String recipesJson(List<String> names) {
+        JsonArray out = new JsonArray();
+        if (names != null) for (String n : names) out.add(n);
+        return GSON.toJson(out);
+    }
+
+    /** The answer to an add: what happened, and how full the list is. */
+    static String addResultJson(String result, int size, int max) {
+        JsonObject o = new JsonObject();
+        o.addProperty("result", result);
+        o.addProperty("size", size);
+        o.addProperty("max", max);
+        return GSON.toJson(o);
     }
 }

@@ -23,11 +23,12 @@ import java.util.concurrent.Executors;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
- * Browser view (this branch only): serves the shopping list, Craftable and Total on a page at
- * {@code http://127.0.0.1:<port>/}, for a second screen. Off by default. It only ever listens on the loopback
- * address, so no other computer can open it; it only answers GET for two paths and never changes anything in the
- * game. Uses the JDK's built-in HTTP server (module jdk.httpserver); when the Java runtime lacks it, the view
- * stays off and says so in the log.
+ * Browser view: serves the shopping list, Craftable and Total on a page at {@code http://127.0.0.1:<port>/}, for a
+ * second screen. Off by default. It only ever listens on the loopback address, so no other computer can open it.
+ * The one change it takes is adding a recipe to the list, through the same code as the menu's picker, and only
+ * with this launch's random code, which only the page itself is given. It never sends anything to the server.
+ * Uses the JDK's built-in HTTP server (module jdk.httpserver); when the Java runtime lacks it, the view stays off
+ * and says so in the log.
  */
 public final class WebView {
     public static final int DEFAULT_PORT = 8765;
@@ -49,6 +50,13 @@ public final class WebView {
     private static final java.util.ArrayDeque<WebViewData.Event> EVENTS = new java.util.ArrayDeque<>();
     private static long lastEventId = 0;
     private static final int MAX_EVENTS = 20;
+    /**
+     * A fresh random code each launch, held only in memory. The page gets it inside its HTML (which other websites
+     * can't read) and sends it with every add; a request without it changes nothing.
+     */
+    private static final String TOKEN = newToken();
+    private static final String TOKEN_MARK = "__SSL_TOKEN__";
+    private static final int MAX_BODY = 2048;
 
     private WebView() {}
 
@@ -110,6 +118,12 @@ public final class WebView {
     }
 
     static boolean validPort(int port) { return port >= 1024 && port <= 65535; }
+
+    private static String newToken() {
+        byte[] bytes = new byte[24];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return java.util.HexFormat.of().formatHex(bytes);
+    }
 
     private static void save() {
         Config copy = new Config();
@@ -211,12 +225,16 @@ public final class WebView {
                     send(exchange, 403, "text/plain", "Forbidden".getBytes(StandardCharsets.UTF_8), head, null);
                     return;
                 }
+                String path = exchange.getRequestURI().getPath();
+                if ("/add".equals(path)) {
+                    add(exchange, method, port);
+                    return;
+                }
                 if (!head && !"GET".equals(method)) {
                     exchange.getResponseHeaders().set("Allow", "GET, HEAD");
                     send(exchange, 405, "text/plain", "Method not allowed".getBytes(StandardCharsets.UTF_8), head, null);
                     return;
                 }
-                String path = exchange.getRequestURI().getPath();
                 if ("/".equals(path) || "/index.html".equals(path)) {
                     byte[] page = page();
                     if (page == null) {
@@ -224,6 +242,10 @@ public final class WebView {
                     } else {
                         send(exchange, 200, "text/html; charset=utf-8", page, head, null);
                     }
+                } else if ("/recipes.json".equals(path)) {
+                    byte[] body = WebViewData.recipesJson(RecipeManager.getInstance().getRecipeNames())
+                        .getBytes(StandardCharsets.UTF_8);
+                    send(exchange, 200, "application/json", body, head, null);
                 } else if ("/data.json".equals(path)) {
                     byte[] body = data().getBytes(StandardCharsets.UTF_8);
                     String etag = "\"" + Integer.toHexString(java.util.Arrays.hashCode(body)) + "\"";
@@ -251,10 +273,71 @@ public final class WebView {
                 System.currentTimeMillis());
         }
 
+        /** The page, with this launch's code filled in. */
         private static byte[] page() throws IOException {
             try (InputStream in = WebView.class.getResourceAsStream(PAGE)) {
-                return in == null ? null : in.readAllBytes();
+                if (in == null) return null;
+                String html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                return html.replace(TOKEN_MARK, TOKEN).getBytes(StandardCharsets.UTF_8);
             }
+        }
+
+        /**
+         * POST /add {"recipe": ..., "amount": ...}: adds through {@link SandboxWidget#addToList}, on the game's
+         * thread, like a click in the menu's picker. Needs this launch's code in X-SSL-Token (a custom header, so a
+         * page on another site can't even send it without a preflight, which is refused), a loopback Origin and a
+         * JSON body. Answers what happened: ADDED, INCREASED, FULL or WAITING (profile not known yet).
+         */
+        private static void add(HttpExchange exchange, String method, int port) throws IOException {
+            if (!"POST".equals(method)) {
+                exchange.getResponseHeaders().set("Allow", "POST");
+                send(exchange, 405, "text/plain", "Method not allowed".getBytes(StandardCharsets.UTF_8), false, null);
+                return;
+            }
+            var headers = exchange.getRequestHeaders();
+            String type = headers.getFirst("Content-Type");
+            if (!WebViewData.originAllowed(headers.getFirst("Origin"), port)
+                || !WebViewData.tokenMatches(headers.getFirst("X-SSL-Token"), TOKEN)
+                || type == null || !type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json")) {
+                send(exchange, 403, "text/plain", "Forbidden".getBytes(StandardCharsets.UTF_8), false, null);
+                return;
+            }
+            byte[] raw;
+            try (InputStream in = exchange.getRequestBody()) {
+                raw = in.readNBytes(MAX_BODY + 1);
+            }
+            WebViewData.AddRequest request = raw.length > MAX_BODY ? null : WebViewData.parseAdd(
+                new String(raw, StandardCharsets.UTF_8), RecipeManager.getInstance().getRecipeNames());
+            if (request == null) {
+                send(exchange, 400, "text/plain", "Unknown recipe or amount".getBytes(StandardCharsets.UTF_8), false,
+                    null);
+                return;
+            }
+            SandboxWidget widget = SandboxWidget.getInstance();
+            java.util.concurrent.CompletableFuture<SandboxWidget.AddResult> done =
+                new java.util.concurrent.CompletableFuture<>();
+            net.minecraft.client.Minecraft.getInstance().execute(() -> {
+                try {
+                    done.complete(widget.addToList(request.recipe(), request.amount()));
+                } catch (RuntimeException e) {
+                    done.completeExceptionally(e);
+                }
+            });
+            String result;
+            try {
+                result = done.get(5, java.util.concurrent.TimeUnit.SECONDS).name();
+            } catch (java.util.concurrent.TimeoutException e) {
+                result = "BUSY";
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                result = "BUSY";
+            } catch (java.util.concurrent.ExecutionException e) {
+                ShoppingList.LOGGER.warn("Browser view add failed", e.getCause());
+                result = "ERROR";
+            }
+            byte[] body = WebViewData.addResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes())
+                .getBytes(StandardCharsets.UTF_8);
+            send(exchange, 200, "application/json", body, false, null);
         }
 
         private static void headers(HttpExchange exchange, String type) {
