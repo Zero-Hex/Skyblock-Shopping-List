@@ -766,7 +766,8 @@ public class SandboxWidget {
 
         List<RecipeManager.RecipeNode> tops = new ArrayList<>();
         int level = totalLevel;
-        RecipeManager.RecipeNode total = level == 0 ? response.total : ResourcesManager.levelTotalOf(response.trees, response.held, level);
+        RecipeManager.RecipeNode total = level == 0 ? response.total : ResourcesManager.levelTotalOf(response.trees,
+            response.held, level, recipeManager.getAllRecipes(), recipeManager.getAllYields());
         if (showTotal && !total.ingredients.isEmpty()) {
             tops.add(total);
             expandedNodes.putIfAbsent(makePathKey(LIST_KEY, total.name), true);
@@ -778,6 +779,8 @@ public class SandboxWidget {
         SackReader sacks = SackReader.getInstance();
         for (RecipeManager.RecipeNode top : tops) setUncertain(top, sacks, 0);
         for (RecipeManager.RecipeNode top : tops) setProgress(top, 0);
+        // The Total row's rows are summed into it, not its ingredients: its bar is their have over their need.
+        total.progress = ResourcesManager.totalProgress(total);
         Set<String> itemNames = new HashSet<>();
         for (RecipeManager.RecipeNode tree : response.trees) collectNames(tree, itemNames);
         updateNeededSacks(response.trees, toasts);

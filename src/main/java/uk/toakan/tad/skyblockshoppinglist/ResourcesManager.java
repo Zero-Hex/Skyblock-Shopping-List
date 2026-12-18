@@ -325,17 +325,23 @@ public class ResourcesManager {
                 currentAvailableResources.put(left.getKey(), Math.max(0, left.getValue()));
             }
         }
-        return new ShoppingResponse(trees, totalOf(trees, forging), messages, held);
+        return new ShoppingResponse(trees, totalOf(trees, forging, yields), messages, held);
     }
 
-    /** Raw materials (leaves) across all trees, summed; missing items first, most missing at the top. */
-    private static RecipeManager.RecipeNode totalOf(List<RecipeManager.RecipeNode> trees,
-                                                    Map<String, Map<String, Integer>> forging) {
+    /**
+     * Raw materials (leaves) across all trees, summed; missing items first, most missing at the top. A row's
+     * {@code required} is the whole list's need of that raw material: what is held at a higher tier (the entry
+     * itself, or an Enchanted Diamond Block that isn't broken down any further) counts in raw materials as done,
+     * so the bar shows how far along the whole list is. {@code amount} (what is left) is still only what is missing.
+     */
+    static RecipeManager.RecipeNode totalOf(List<RecipeManager.RecipeNode> trees,
+                                            Map<String, Map<String, Integer>> forging, Map<String, Integer> yields) {
         Map<String, int[]> sums = new LinkedHashMap<>();
+        Map<String, Double> heldAbove = new HashMap<>();
         for (RecipeManager.RecipeNode tree : trees) {
-            if (tree.ingredients != null) {
-                for (RecipeManager.RecipeNode child : tree.ingredients) collectLeaves(child, sums);
-            }
+            if (tree.ingredients == null || tree.ingredients.isEmpty()) continue;
+            addHeldPart(tree, Integer.MAX_VALUE, forging, yields, heldAbove);
+            for (RecipeManager.RecipeNode child : tree.ingredients) collectLeaves(child, sums, forging, yields, heldAbove, 1);
         }
         List<RecipeManager.RecipeNode> leaves = new ArrayList<>();
         int missing = 0;
@@ -344,12 +350,49 @@ public class ResourcesManager {
             int[] v = e.getValue();
             // Held intermediates are leaves of the tree too, but the Total only lists raw materials.
             if (v[1] <= 0 || forging.containsKey(e.getKey())) continue;
-            leaves.add(new RecipeManager.RecipeNode(e.getKey(), v[0], v[1], Collections.emptyList()));
-            missing += v[0];
-            required += v[1];
+            int whole = Counts.plus(v[1], (int) Math.min(Integer.MAX_VALUE, Math.round(heldAbove.getOrDefault(e.getKey(), 0d))));
+            leaves.add(new RecipeManager.RecipeNode(e.getKey(), v[0], whole, Collections.emptyList()));
+            missing = Counts.plus(missing, v[0]);
+            required = Counts.plus(required, whole);
         }
         sortTotalRows(leaves);
         return new RecipeManager.RecipeNode("Total", missing, required, leaves);
+    }
+
+    /** The part of a row already held: neither missing nor still to craft. */
+    private static int heldPart(RecipeManager.RecipeNode node) {
+        return Math.max(0, node.required - Math.max(0, node.amount) - Math.max(0, node.toCraft));
+    }
+
+    /**
+     * Adds the held part of {@code node} to {@code out}, broken down {@code levels} recipe steps (or until an item
+     * has no recipe). Yields count as a share, so 1 held of an item a craft makes 4 of stands for a quarter craft.
+     */
+    private static void addHeldPart(RecipeManager.RecipeNode node, int levels, Map<String, Map<String, Integer>> forging,
+                                    Map<String, Integer> yields, Map<String, Double> out) {
+        int held = heldPart(node);
+        if (held > 0) addBreakdown(node.name, held, levels, forging, yields, out, 0);
+    }
+
+    /** {@code count} of {@code item} broken down {@code levels} recipe steps into {@code out}. */
+    static void addBreakdown(String item, double count, int levels, Map<String, Map<String, Integer>> forging,
+                             Map<String, Integer> yields, Map<String, Double> out, int depth) {
+        if (count <= 0) return;
+        Map<String, Integer> recipe = forging.get(item);
+        if (recipe == null || recipe.isEmpty() || levels <= 0 || depth > RecipeManager.MAX_DEPTH) {
+            out.merge(item, count, Double::sum);
+            return;
+        }
+        double crafts = count / Math.max(1, yields.getOrDefault(item, 1));
+        for (Map.Entry<String, Integer> ingredient : recipe.entrySet()) {
+            addBreakdown(ingredient.getKey(), crafts * ingredient.getValue(), levels - 1, forging, yields, out, depth + 1);
+        }
+    }
+
+    /** As below, with no recipes to break held items down by (tests). */
+    public static RecipeManager.RecipeNode levelTotalOf(List<RecipeManager.RecipeNode> trees, Map<String, Integer> held,
+                                                        int level) {
+        return levelTotalOf(trees, held, level, Map.of(), Map.of());
     }
 
     /**
@@ -357,13 +400,18 @@ public class ResourcesManager {
      * directly, e.g. Refined Titanium). Items with nothing under them before that level (raw materials, or
      * held intermediates) count as they are, so nothing the list needs drops out. A row has at least all of
      * {@code held} of its item (up to what it needs): stock given to rows deeper in the trees still counts.
+     * What is held above that level (the entry itself, or a step part made) counts, broken down to that level,
+     * in the row's {@code required} as done, so the bar shows how far along the whole list is.
      */
     public static RecipeManager.RecipeNode levelTotalOf(List<RecipeManager.RecipeNode> trees, Map<String, Integer> held,
-                                                        int level) {
+                                                        int level, Map<String, Map<String, Integer>> forging,
+                                                        Map<String, Integer> yields) {
         Map<String, int[]> sums = new LinkedHashMap<>();
+        Map<String, Double> heldAbove = new HashMap<>();
         for (RecipeManager.RecipeNode tree : trees) {
-            if (tree.ingredients == null) continue;
-            for (RecipeManager.RecipeNode child : tree.ingredients) collectLevel(child, 1, level, sums);
+            if (tree.ingredients == null || tree.ingredients.isEmpty()) continue;
+            addHeldPart(tree, level, forging, yields, heldAbove);
+            for (RecipeManager.RecipeNode child : tree.ingredients) collectLevel(child, 1, level, sums, forging, yields, heldAbove);
         }
         List<RecipeManager.RecipeNode> rows = new ArrayList<>();
         int missing = 0;
@@ -380,12 +428,13 @@ public class ResourcesManager {
                 v[0] -= fromMissing;
                 v[2] = Math.max(0, v[2] - (extra - fromMissing));
             }
-            RecipeManager.RecipeNode row = new RecipeManager.RecipeNode(e.getKey(), v[0], v[1], Collections.emptyList());
+            int whole = Counts.plus(v[1], (int) Math.min(Integer.MAX_VALUE, Math.round(heldAbove.getOrDefault(e.getKey(), 0d))));
+            RecipeManager.RecipeNode row = new RecipeManager.RecipeNode(e.getKey(), v[0], whole, Collections.emptyList());
             row.toCraft = v[2];
             rows.add(row);
-            missing += v[0];
-            required += v[1];
-            toCraft += v[2];
+            missing = Counts.plus(missing, v[0]);
+            required = Counts.plus(required, whole);
+            toCraft = Counts.plus(toCraft, v[2]);
         }
         sortTotalRows(rows);
         RecipeManager.RecipeNode total = new RecipeManager.RecipeNode("Total", missing, required, rows);
@@ -393,15 +442,34 @@ public class ResourcesManager {
         return total;
     }
 
-    private static void collectLevel(RecipeManager.RecipeNode node, int depth, int level, Map<String, int[]> sums) {
+    private static void collectLevel(RecipeManager.RecipeNode node, int depth, int level, Map<String, int[]> sums,
+                                     Map<String, Map<String, Integer>> forging, Map<String, Integer> yields,
+                                     Map<String, Double> heldAbove) {
         if (depth < level && depth < RecipeManager.MAX_DEPTH && node.ingredients != null && !node.ingredients.isEmpty()) {
-            for (RecipeManager.RecipeNode child : node.ingredients) collectLevel(child, depth + 1, level, sums);
+            // The ingredients only cover what is left of this step; its held part is done, at the Total's level.
+            addHeldPart(node, level - depth, forging, yields, heldAbove);
+            for (RecipeManager.RecipeNode child : node.ingredients) collectLevel(child, depth + 1, level, sums, forging, yields, heldAbove);
             return;
         }
         int[] v = sums.computeIfAbsent(node.name, k -> new int[3]);
         v[0] += Math.max(0, node.amount);
         v[1] += node.required;
         v[2] += node.toCraft;
+    }
+
+    /** How far along the Total is: what its rows have over what they need, each row as its bar counts it. */
+    public static float totalProgress(RecipeManager.RecipeNode total) {
+        double have = 0;
+        double need = 0;
+        if (total.ingredients != null) {
+            for (RecipeManager.RecipeNode row : total.ingredients) {
+                double required = Math.max(0, row.required);
+                double left = Math.min(required, Math.max(0L, (long) row.amount + row.toCraft));
+                have += required - left;
+                need += required;
+            }
+        }
+        return need <= 0 ? 1f : (float) (have / need);
     }
 
     /** Rows still to get or craft first, most at the top; finished rows last. */
@@ -416,14 +484,20 @@ public class ResourcesManager {
         });
     }
 
-    private static void collectLeaves(RecipeManager.RecipeNode node, Map<String, int[]> sums) {
-        if (node.ingredients == null || node.ingredients.isEmpty()) {
+    private static void collectLeaves(RecipeManager.RecipeNode node, Map<String, int[]> sums,
+                                      Map<String, Map<String, Integer>> forging, Map<String, Integer> yields,
+                                      Map<String, Double> heldAbove, int depth) {
+        if (node.ingredients == null || node.ingredients.isEmpty() || depth > RecipeManager.MAX_DEPTH) {
             int[] v = sums.computeIfAbsent(node.name, k -> new int[2]);
             v[0] += Math.max(0, node.amount);
             v[1] += node.required;
+            // A held intermediate (not broken down in the tree) counts as its raw materials, done.
+            if (forging.containsKey(node.name)) addHeldPart(node, Integer.MAX_VALUE, forging, yields, heldAbove);
             return;
         }
-        for (RecipeManager.RecipeNode child : node.ingredients) collectLeaves(child, sums);
+        // The ingredients only cover what is left of this step; its held part counts as raw materials, done.
+        addHeldPart(node, Integer.MAX_VALUE, forging, yields, heldAbove);
+        for (RecipeManager.RecipeNode child : node.ingredients) collectLeaves(child, sums, forging, yields, heldAbove, depth + 1);
     }
 
     private void buildRecipe(String currentItem, int multiplier, Map<String, Map<String, Integer>> forging,
