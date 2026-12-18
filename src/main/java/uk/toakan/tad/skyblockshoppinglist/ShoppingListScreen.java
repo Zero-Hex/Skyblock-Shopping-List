@@ -28,6 +28,8 @@ public class ShoppingListScreen extends Screen {
     private RecipePicker picker;
     /** Recipe names the shopping-list rows were built for; rows are rebuilt when the list changes. */
     private List<String> builtRows = List.of();
+    /** The saved list names the Saved lists column was built with. */
+    private List<String> builtSaved = List.of();
     /** {@link #builtRows} as a set, for the per-frame "already on the list" check. */
     private java.util.Set<String> builtRowSet = java.util.Set.of();
     /**
@@ -230,6 +232,7 @@ public class ShoppingListScreen extends Screen {
         addRenderableWidget(paste);
 
         List<String> names = SavedLists.names();
+        builtSaved = names;
         savedRowsShown = Math.max(1, (height - 40 - SAVED_TOP) / PANEL_ROW);
         savedScroll = Math.max(0, Math.min(savedScroll, names.size() - savedRowsShown));
         int end = Math.min(names.size(), savedScroll + savedRowsShown);
@@ -296,7 +299,8 @@ public class ShoppingListScreen extends Screen {
         saveAmounts(false);
         // Entries can disappear on their own (auto-remove); keep the rows in step with the list.
         List<String> names = widget.getShoppingList().stream().map(e -> e.recipe).toList();
-        if (!names.equals(builtRows)) rebuildWidgets();
+        // The browser view can also change the list or delete a saved list.
+        if (!names.equals(builtRows) || (savedWidth > 0 && !SavedLists.names().equals(builtSaved))) rebuildWidgets();
     }
 
     /** Saves what the amount boxes hold: all of them, or only those not being edited. */

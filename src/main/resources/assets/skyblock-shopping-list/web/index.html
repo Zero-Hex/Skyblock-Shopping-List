@@ -56,6 +56,20 @@
     border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; }
   #add-msg { color: var(--muted); font-size: 12px; flex-basis: 100%; }
   #add-msg.bad { color: var(--missing); }
+  li > .row.top { grid-template-columns: 16px 1fr auto 20px; }
+  .row.top .bar { grid-column: 2 / 5; }
+  .del { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; cursor: pointer;
+    font: inherit; font-size: 13px; line-height: 1; padding: 1px 0; width: 20px; }
+  .del:hover { color: var(--missing); border-color: var(--missing); }
+  .del:disabled { opacity: .4; cursor: default; }
+  #list-tools { display: flex; justify-content: flex-end; margin: 6px 0 0; }
+  .plain { background: none; border: 1px solid var(--border); color: var(--muted); padding: 3px 10px; border-radius: 4px;
+    cursor: pointer; font: inherit; font-size: 12px; }
+  .plain:hover { color: var(--missing); border-color: var(--missing); }
+  .saved-row { display: grid; grid-template-columns: 1fr 20px; gap: 4px; align-items: center; padding: 2px 0; }
+  .saved-row.current .name { color: var(--craft); }
+  #saved-msg, #list-msg { color: var(--muted); font-size: 12px; }
+  #saved-msg.bad, #list-msg.bad { color: var(--missing); }
 </style>
 </head>
 <body>
@@ -65,6 +79,7 @@
     <button data-panel="list" class="on">List</button>
     <button data-panel="craftable" class="on">Craftable</button>
     <button data-panel="total" class="on">Total</button>
+    <button data-panel="saved" class="on">Saved</button>
   </div>
   <div class="opts">
     <label><input type="checkbox" id="opt-banners"> Banners</label>
@@ -82,9 +97,12 @@
       <span id="add-msg" aria-live="polite"></span>
     </form>
     <datalist id="recipes"></datalist>
-    <div class="body"></div></section>
+    <div class="body"></div>
+    <div id="list-tools"><span id="list-msg" aria-live="polite"></span>
+      <button type="button" class="plain" id="clear-list">Clear list</button></div></section>
   <section id="craftable"><h2>Craftable</h2><div class="body"></div></section>
   <section id="total"><h2>Total</h2><div class="body"></div></section>
+  <section id="saved"><h2>Saved lists</h2><div class="body"></div><span id="saved-msg" aria-live="polite"></span></section>
 </main>
 <script>
 "use strict";
@@ -109,7 +127,7 @@ function el(tag, cls, text) {
 }
 function isFolded(path, depth) { return path in folded ? folded[path] : depth > 0; }
 
-function row(node, path, depth) {
+function row(node, path, depth, removable) {
   const li = el("li");
   const kids = node.children || [];
   const fold = kids.length > 0 && isFolded(path, depth);
@@ -127,6 +145,15 @@ function row(node, path, depth) {
   }
   if (node.forgeLeftMs) amt += " · " + time(node.forgeLeftMs);
   r.append(el("span", "amt", amt));
+  if (removable) {
+    r.classList.add("top");
+    const x = el("button", "del", "×");
+    x.type = "button";
+    x.title = "Take " + node.name + " off the list";
+    x.setAttribute("aria-label", x.title);
+    x.onclick = () => removeEntry(node.name, x);
+    r.append(x);
+  }
   const bar = el("div", "bar"), fill = el("i");
   fill.style.width = Math.round((node.progress || 0) * 100) + "%";
   bar.append(fill);
@@ -157,7 +184,7 @@ function render() {
     const shown = visible(d.list);
     if (!shown.length) return el("div", "empty", "Everything on the list is done.");
     const ul = el("ul");
-    d.list.forEach((n, i) => { if (shown.includes(n)) ul.append(row(n, "list/" + i + ":" + n.name, 0)); });
+    d.list.forEach((n, i) => { if (shown.includes(n)) ul.append(row(n, "list/" + i + ":" + n.name, 0, true)); });
     return ul;
   });
   fill("craftable", () => {
@@ -173,6 +200,25 @@ function render() {
     if (!shown.length) return el("div", "empty", "Every raw material is done.");
     const ul = el("ul");
     kids.forEach((n, i) => { if (shown.includes(n)) ul.append(row(n, "total/" + i + ":" + n.name, 1)); });
+    return ul;
+  });
+  document.getElementById("clear-list").disabled = !d.list.length;
+  fill("saved", () => {
+    const names = d.saved || [];
+    if (!names.length) return el("div", "empty", "No saved lists (save one in the game's List tab).");
+    const ul = el("ul");
+    names.forEach(name => {
+      const li = el("li", "saved-row" + (name === d.currentSaved ? " current" : ""));
+      const label = el("span", "name", name);
+      label.title = name === d.currentSaved ? name + " (last loaded or saved)" : name;
+      const x = el("button", "del", "×");
+      x.type = "button";
+      x.title = "Delete the saved list " + name;
+      x.setAttribute("aria-label", x.title);
+      x.onclick = () => deleteSaved(name, x);
+      li.append(label, x);
+      ul.append(li);
+    });
     return ul;
   });
 }
@@ -320,6 +366,50 @@ document.getElementById("add").addEventListener("submit", async ev => {
     addMsg("Game not reachable.", true);
   }
 });
+// Removing: the same three deletes as the game's List tab (an entry's ×, Clear, a saved list's ×), sent with the
+// same per-launch code as Add. Clearing the list and deleting a saved list ask first; neither can be undone here.
+async function change(path, body) {
+  const res = await fetch(path, { method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-SSL-Token": token }, body: JSON.stringify(body) });
+  if (res.status === 403) return "RESTARTED";
+  if (!res.ok) return "HTTP " + res.status;
+  return (await res.json()).result;
+}
+function say(id, text, bad) {
+  const m = document.getElementById(id);
+  m.textContent = text;
+  m.classList.toggle("bad", !!bad);
+}
+const failed = {
+  RESTARTED: "The game was restarted: reload this page first.",
+  WAITING: "The game is still reading your SkyBlock profile. Try again in a moment.",
+  BUSY: "The game didn't answer in time. Check the list before trying again.",
+};
+async function run(msgId, button, path, body, doneText, unchangedText) {
+  if (button) button.disabled = true;
+  try {
+    const r = await change(path, body);
+    if (r === "DONE") say(msgId, doneText, false);
+    else if (r === "UNCHANGED") say(msgId, unchangedText, false);
+    else say(msgId, failed[r] || "Something went wrong (" + r + "); see the game's log.", true);
+    etag = null;
+  } catch (e) {
+    say(msgId, "Game not reachable.", true);
+  }
+  if (button) button.disabled = false;
+}
+function removeEntry(name, button) {
+  run("list-msg", button, "/remove", { recipe: name }, "Took " + name + " off the list.", name + " is no longer on the list.");
+}
+document.getElementById("clear-list").onclick = ev => {
+  const n = last && last.list ? last.list.length : 0;
+  if (!n || !confirm("Clear the whole shopping list (" + n + (n === 1 ? " entry" : " entries") + ")? This can't be undone.")) return;
+  run("list-msg", ev.currentTarget, "/clear", {}, "Cleared the list.", "The list was already empty.");
+};
+function deleteSaved(name, button) {
+  if (!confirm("Delete the saved list \"" + name + "\"? This can't be undone.")) return;
+  run("saved-msg", button, "/delete-saved", { name: name }, "Deleted " + name + ".", name + " was already gone.");
+}
 poll();
 </script>
 </body>

@@ -25,8 +25,9 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 /**
  * Browser view: serves the shopping list, Craftable and Total on a page at {@code http://127.0.0.1:<port>/}, for a
  * second screen. Off by default. It only ever listens on the loopback address, so no other computer can open it.
- * The one change it takes is adding a recipe to the list, through the same code as the menu's picker, and only
- * with this launch's random code, which only the page itself is given. It never sends anything to the server.
+ * The changes it takes are the List tab's own: add a recipe, take one off, clear the list and delete a saved list,
+ * each through the same code as the menu, and only with this launch's random code, which only the page itself is
+ * given. It never sends anything to the server.
  * Uses the JDK's built-in HTTP server (module jdk.httpserver); when the Java runtime lacks it, the view stays off
  * and says so in the log.
  */
@@ -230,6 +231,10 @@ public final class WebView {
                     add(exchange, method, port);
                     return;
                 }
+                if ("/remove".equals(path) || "/clear".equals(path) || "/delete-saved".equals(path)) {
+                    change(exchange, method, port, path);
+                    return;
+                }
                 if (!head && !"GET".equals(method)) {
                     exchange.getResponseHeaders().set("Allow", "GET, HEAD");
                     send(exchange, 405, "text/plain", "Method not allowed".getBytes(StandardCharsets.UTF_8), head, null);
@@ -269,8 +274,8 @@ public final class WebView {
         private static String data() {
             SandboxWidget widget = SandboxWidget.getInstance();
             List<String> craftable = widget.getCraftableTexts();
-            return WebViewData.toJson(widget.getDisplayRoot(), craftable, events(), SkyblockDetector.isOnSkyblock(),
-                System.currentTimeMillis());
+            return WebViewData.toJson(widget.getDisplayRoot(), craftable, events(), SavedLists.names(),
+                widget.getCurrentSavedList(), SkyblockDetector.isOnSkyblock(), System.currentTimeMillis());
         }
 
         /** The page, with this launch's code filled in. */
@@ -289,10 +294,31 @@ public final class WebView {
          * JSON body. Answers what happened: ADDED, INCREASED, FULL or WAITING (profile not known yet).
          */
         private static void add(HttpExchange exchange, String method, int port) throws IOException {
+            String bodyText = changeBody(exchange, method, port);
+            if (bodyText == null) return;
+            WebViewData.AddRequest request = WebViewData.parseAdd(bodyText,
+                RecipeManager.getInstance().getRecipeNames());
+            if (request == null) {
+                send(exchange, 400, "text/plain", "Unknown recipe or amount".getBytes(StandardCharsets.UTF_8), false,
+                    null);
+                return;
+            }
+            SandboxWidget widget = SandboxWidget.getInstance();
+            String result = onGameThread(() -> widget.addToList(request.recipe(), request.amount()), "add");
+            byte[] body = WebViewData.addResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes())
+                .getBytes(StandardCharsets.UTF_8);
+            send(exchange, 200, "application/json", body, false, null);
+        }
+
+        /**
+         * The checks every change goes through: POST, a loopback Origin, this launch's code in X-SSL-Token and a JSON
+         * body of at most 2 KB. Returns the body, or null after answering the refusal.
+         */
+        private static String changeBody(HttpExchange exchange, String method, int port) throws IOException {
             if (!"POST".equals(method)) {
                 exchange.getResponseHeaders().set("Allow", "POST");
                 send(exchange, 405, "text/plain", "Method not allowed".getBytes(StandardCharsets.UTF_8), false, null);
-                return;
+                return null;
             }
             var headers = exchange.getRequestHeaders();
             String type = headers.getFirst("Content-Type");
@@ -300,44 +326,77 @@ public final class WebView {
                 || !WebViewData.tokenMatches(headers.getFirst("X-SSL-Token"), TOKEN)
                 || type == null || !type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json")) {
                 send(exchange, 403, "text/plain", "Forbidden".getBytes(StandardCharsets.UTF_8), false, null);
-                return;
+                return null;
             }
             byte[] raw;
             try (InputStream in = exchange.getRequestBody()) {
                 raw = in.readNBytes(MAX_BODY + 1);
             }
-            WebViewData.AddRequest request = raw.length > MAX_BODY ? null : WebViewData.parseAdd(
-                new String(raw, StandardCharsets.UTF_8), RecipeManager.getInstance().getRecipeNames());
-            if (request == null) {
-                send(exchange, 400, "text/plain", "Unknown recipe or amount".getBytes(StandardCharsets.UTF_8), false,
-                    null);
+            if (raw.length > MAX_BODY) {
+                send(exchange, 400, "text/plain", "Too large".getBytes(StandardCharsets.UTF_8), false, null);
+                return null;
+            }
+            return new String(raw, StandardCharsets.UTF_8);
+        }
+
+        /**
+         * POST /remove {"recipe": ...} takes one entry off the list (the List tab's ×), POST /clear {} empties it (its
+         * Clear button) and POST /delete-saved {"name": ...} deletes a saved list (Saved lists' ×). Each runs the
+         * menu's own code on the game's thread; the page asks the player to confirm Clear and deleting a saved list.
+         * Answers DONE, UNCHANGED (nothing by that name any more, or the list was already empty) or WAITING.
+         */
+        private static void change(HttpExchange exchange, String method, int port, String path) throws IOException {
+            String bodyText = changeBody(exchange, method, port);
+            if (bodyText == null) return;
+            SandboxWidget widget = SandboxWidget.getInstance();
+            java.util.function.Supplier<SandboxWidget.EditResult> action;
+            if ("/remove".equals(path)) {
+                List<String> onList = widget.getShoppingList().stream().map(e -> e.recipe).toList();
+                String recipe = WebViewData.parseName(bodyText, "recipe", onList);
+                action = recipe == null ? null : () -> widget.removeFromList(recipe);
+            } else if ("/clear".equals(path)) {
+                action = widget::clearList;
+            } else {
+                String name = WebViewData.parseName(bodyText, "name", SavedLists.names());
+                action = name == null ? null : () -> {
+                    if (!SavedLists.delete(name)) return SandboxWidget.EditResult.UNCHANGED;
+                    if (name.equals(widget.getCurrentSavedList())) widget.setCurrentSavedList("");
+                    return SandboxWidget.EditResult.DONE;
+                };
+            }
+            if (action == null) {
+                byte[] body = WebViewData.addResultJson("UNCHANGED", widget.getShoppingList().size(),
+                    widget.getMaxRecipes()).getBytes(StandardCharsets.UTF_8);
+                send(exchange, 200, "application/json", body, false, null);
                 return;
             }
-            SandboxWidget widget = SandboxWidget.getInstance();
-            java.util.concurrent.CompletableFuture<SandboxWidget.AddResult> done =
-                new java.util.concurrent.CompletableFuture<>();
+            String result = onGameThread(action::get, "change");
+            byte[] body = WebViewData.addResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes())
+                .getBytes(StandardCharsets.UTF_8);
+            send(exchange, 200, "application/json", body, false, null);
+        }
+
+        /** Runs {@code action} on the game's thread, like a click in the menu; BUSY if it takes over 5 seconds. */
+        private static String onGameThread(java.util.function.Supplier<? extends Enum<?>> action, String what) {
+            java.util.concurrent.CompletableFuture<Enum<?>> done = new java.util.concurrent.CompletableFuture<>();
             net.minecraft.client.Minecraft.getInstance().execute(() -> {
                 try {
-                    done.complete(widget.addToList(request.recipe(), request.amount()));
+                    done.complete(action.get());
                 } catch (RuntimeException e) {
                     done.completeExceptionally(e);
                 }
             });
-            String result;
             try {
-                result = done.get(5, java.util.concurrent.TimeUnit.SECONDS).name();
+                return done.get(5, java.util.concurrent.TimeUnit.SECONDS).name();
             } catch (java.util.concurrent.TimeoutException e) {
-                result = "BUSY";
+                return "BUSY";
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                result = "BUSY";
+                return "BUSY";
             } catch (java.util.concurrent.ExecutionException e) {
-                ShoppingList.LOGGER.warn("Browser view add failed", e.getCause());
-                result = "ERROR";
+                ShoppingList.LOGGER.warn("Browser view " + what + " failed", e.getCause());
+                return "ERROR";
             }
-            byte[] body = WebViewData.addResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes())
-                .getBytes(StandardCharsets.UTF_8);
-            send(exchange, 200, "application/json", body, false, null);
         }
 
         private static void headers(HttpExchange exchange, String type) {

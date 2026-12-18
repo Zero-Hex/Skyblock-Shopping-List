@@ -62,8 +62,11 @@ public final class SavedLists {
         write();
     }
 
-    public static synchronized void delete(String name) {
-        if (lists().remove(name) != null) write();
+    /** Deletes the saved list {@code name}; false when there was none by that name. */
+    public static synchronized boolean delete(String name) {
+        if (lists().remove(name) == null) return false;
+        write();
+        return true;
     }
 
     /** What a pasted code added: the saved name, recipes kept, and recipes left out as unknown. */
