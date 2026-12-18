@@ -9,6 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WebViewDataTest {
@@ -67,5 +68,45 @@ class WebViewDataTest {
         assertFalse(WebViewData.hostAllowed("127.0.0.1:8766", 8765));
         assertFalse(WebViewData.hostAllowed("127.0.0.1", 8765));
         assertFalse(WebViewData.hostAllowed(null, 8765));
+    }
+
+    private static final List<String> KNOWN = List.of("Fine Topaz Gemstone", "Refined Diamond");
+
+    @Test
+    void readsAnAddForAKnownRecipe() {
+        WebViewData.AddRequest r = WebViewData.parseAdd("{\"recipe\":\"Refined Diamond\",\"amount\":3}", KNOWN);
+        assertEquals("Refined Diamond", r.recipe());
+        assertEquals(3, r.amount());
+    }
+
+    @Test
+    void turnsAwayUnknownRecipesAndBadAmounts() {
+        assertNull(WebViewData.parseAdd("{\"recipe\":\"refined diamond\",\"amount\":3}", KNOWN));
+        assertNull(WebViewData.parseAdd("{\"recipe\":\"Refined Diamond\",\"amount\":0}", KNOWN));
+        assertNull(WebViewData.parseAdd("{\"recipe\":\"Refined Diamond\",\"amount\":1.5}", KNOWN));
+        assertNull(WebViewData.parseAdd("{\"recipe\":\"Refined Diamond\",\"amount\":1000001}", KNOWN));
+        assertNull(WebViewData.parseAdd("{\"recipe\":\"Refined Diamond\",\"amount\":\"3\"}", KNOWN));
+        assertNull(WebViewData.parseAdd("{\"recipe\":[\"Refined Diamond\"],\"amount\":3}", KNOWN));
+        assertNull(WebViewData.parseAdd("[]", KNOWN));
+        assertNull(WebViewData.parseAdd("not json", KNOWN));
+        assertNull(WebViewData.parseAdd(null, KNOWN));
+    }
+
+    @Test
+    void tokenMustMatchExactly() {
+        assertTrue(WebViewData.tokenMatches("abc123", "abc123"));
+        assertFalse(WebViewData.tokenMatches("abc12", "abc123"));
+        assertFalse(WebViewData.tokenMatches(null, "abc123"));
+        assertFalse(WebViewData.tokenMatches("", ""));
+    }
+
+    @Test
+    void onlyLoopbackOriginsMayAdd() {
+        assertTrue(WebViewData.originAllowed(null, 8765));
+        assertTrue(WebViewData.originAllowed("http://127.0.0.1:8765", 8765));
+        assertTrue(WebViewData.originAllowed("http://localhost:8765", 8765));
+        assertFalse(WebViewData.originAllowed("http://127.0.0.1:9000", 8765));
+        assertFalse(WebViewData.originAllowed("https://evil.example", 8765));
+        assertFalse(WebViewData.originAllowed("null", 8765));
     }
 }

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ssl-token" content="__SSL_TOKEN__">
 <title>Skyblock Shopping List</title>
 <style>
   :root {
@@ -46,6 +47,15 @@
   .banner b { display: block; font-size: 13px; }
   .banner span { font-size: 13px; color: var(--muted); }
   .banner.fade { opacity: 0; }
+  #add { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
+  #add input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px;
+    padding: 3px 6px; font: inherit; font-size: 13px; }
+  #add-name { flex: 1 1 160px; min-width: 0; }
+  #add-amount { width: 72px; }
+  #add button { background: none; border: 1px solid var(--accent); color: var(--text); padding: 3px 10px;
+    border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; }
+  #add-msg { color: var(--muted); font-size: 12px; flex-basis: 100%; }
+  #add-msg.bad { color: var(--missing); }
 </style>
 </head>
 <body>
@@ -64,7 +74,15 @@
 </header>
 <div id="banners" aria-live="polite"></div>
 <main>
-  <section id="list"><h2>List</h2><div class="body"></div></section>
+  <section id="list"><h2>List</h2>
+    <form id="add" autocomplete="off">
+      <input id="add-name" list="recipes" placeholder="Add a recipe…" aria-label="Recipe">
+      <input id="add-amount" type="number" min="1" max="1000000" value="1" aria-label="Amount">
+      <button type="submit">Add</button>
+      <span id="add-msg" aria-live="polite"></span>
+    </form>
+    <datalist id="recipes"></datalist>
+    <div class="body"></div></section>
   <section id="craftable"><h2>Craftable</h2><div class="body"></div></section>
   <section id="total"><h2>Total</h2><div class="body"></div></section>
 </main>
@@ -254,6 +272,53 @@ document.querySelectorAll(".tabs button").forEach(b => {
     // Shows what a banner looks like, so it's clear they can appear in this browser.
     if (key === "banners" && box.checked) banner("Banners on", "One shows here when a line is completed.");
   };
+});
+// Adding: the recipe names the in-game picker lists, and an add that goes through the mod like a click there.
+const token = document.querySelector('meta[name="ssl-token"]').content;
+let recipeNames = null;
+async function loadRecipes() {
+  if (recipeNames && recipeNames.size) return;
+  try {
+    const res = await fetch("/recipes.json", { cache: "no-store" });
+    if (!res.ok) return;
+    const names = await res.json();
+    const list = document.getElementById("recipes");
+    list.replaceChildren(...names.map(n => { const o = document.createElement("option"); o.value = n; return o; }));
+    recipeNames = new Set(names);
+  } catch (e) { /* game not reachable; tried again on the next focus */ }
+}
+function addMsg(text, bad) {
+  const m = document.getElementById("add-msg");
+  m.textContent = text;
+  m.classList.toggle("bad", !!bad);
+}
+document.getElementById("add-name").addEventListener("focus", loadRecipes);
+document.getElementById("add").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  await loadRecipes();
+  const name = document.getElementById("add-name").value.trim();
+  const amount = Number(document.getElementById("add-amount").value);
+  if (!recipeNames || !recipeNames.has(name)) return addMsg("Pick a recipe from the suggestions.", true);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) return addMsg("Amount must be 1 to 1,000,000.", true);
+  try {
+    const res = await fetch("/add", { method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-SSL-Token": token },
+      body: JSON.stringify({ recipe: name, amount: amount }) });
+    if (res.status === 403) return addMsg("The game was restarted: reload this page to add again.", true);
+    if (!res.ok) return addMsg("The game didn't take that (" + res.status + ").", true);
+    const r = await res.json();
+    const said = {
+      ADDED: "Added " + fmt(amount) + "× " + name + ".",
+      INCREASED: "Raised " + name + " by " + fmt(amount) + ".",
+      FULL: "The list is full (" + r.size + " of " + r.max + "). Raise the limit in the game's settings.",
+      WAITING: "The game is still reading your SkyBlock profile. Try again in a moment.",
+      BUSY: "The game didn't answer in time. Check the list before trying again.",
+    };
+    addMsg(said[r.result] || "Something went wrong; see the game's log.", !(r.result === "ADDED" || r.result === "INCREASED"));
+    if (r.result === "ADDED" || r.result === "INCREASED") document.getElementById("add-name").value = "";
+  } catch (e) {
+    addMsg("Game not reachable.", true);
+  }
 });
 poll();
 </script>

@@ -19,11 +19,24 @@ buttons to hide panels; both are remembered by the browser.
 - **Hide completed** (off by default): leaves out done rows (and what's under them) on the page. The HUD has its own
   setting for this, Settings > Rows > Hide finished rows.
 
+## Add recipes from the page
+
+The List panel has a search box: start typing, pick a recipe from the suggestions (the same names as the in-game
+picker), set the amount and press Add. It goes through the mod exactly like picking it in the menu: it raises the
+amount if the recipe is already on the list, and the list limit (Settings) still applies. If the game was restarted
+since the page loaded, reload the page before adding.
+
 ## Safety
 
 - Off by default.
 - Listens on 127.0.0.1 only, so no other computer can open it.
-- Answers GET for `/` and `/data.json` only; it never changes anything in the game or talks to Hypixel.
+- Reads: `/`, `/data.json` and `/recipes.json`. The one change it takes is `POST /add` (a recipe and an amount for
+  your shopping list); it never sends anything to Hypixel, never sends chat or commands, and does nothing else in
+  the game.
+- An add needs a random code the mod makes fresh each launch and keeps only in memory. Only the page itself is given
+  it, inside its HTML, which other websites can't read. Adds from another site's page are also refused by their
+  Origin, and the custom header they would need is blocked by the browser before anything is sent. Programs already
+  running on your own PC could still reach it, as they can reach your files.
 - Turns away requests whose Host isn't 127.0.0.1, localhost or [::1] on its port, and sends no CORS headers, so
   other websites open in the same browser can't read the list.
 - The data holds item names and counts only: no profile id, player name or file path.
