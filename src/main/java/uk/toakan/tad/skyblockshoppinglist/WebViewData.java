@@ -161,6 +161,24 @@ final class WebViewData {
         }
     }
 
+    /**
+     * Reads {"name": ...} for a new saved list: the name trimmed, with control characters taken out, as the List
+     * tab's name box allows. Null when it isn't that, is empty, or is longer than {@code limit}.
+     */
+    static String parseNewName(String body, int limit) {
+        if (body == null) return null;
+        try {
+            JsonElement parsed = JsonParser.parseString(body);
+            if (!parsed.isJsonObject()) return null;
+            JsonElement n = parsed.getAsJsonObject().get("name");
+            if (n == null || !n.isJsonPrimitive() || !n.getAsJsonPrimitive().isString()) return null;
+            String name = n.getAsString().replaceAll("\\p{Cntrl}", "").trim();
+            return name.isEmpty() || name.length() > limit ? null : name;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** The page's copy of this launch's code matches, compared in constant time. */
     static boolean tokenMatches(String given, String expected) {
         if (given == null || expected == null || expected.isEmpty()) return false;
@@ -191,6 +209,17 @@ final class WebViewData {
         o.addProperty("result", result);
         o.addProperty("size", size);
         o.addProperty("max", max);
+        return GSON.toJson(o);
+    }
+
+    /**
+     * The answer to a remove, clear, load or delete: as {@link #addResultJson}, plus, for a load, the recipes left off
+     * because the list was full ({@code dropped}) or because they were already done ({@code skipped}).
+     */
+    static String changeResultJson(String result, int size, int max, int dropped, int skipped) {
+        JsonObject o = JsonParser.parseString(addResultJson(result, size, max)).getAsJsonObject();
+        o.addProperty("dropped", dropped);
+        o.addProperty("skipped", skipped);
         return GSON.toJson(o);
     }
 }

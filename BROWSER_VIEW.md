@@ -26,13 +26,23 @@ picker), set the amount and press Add. It goes through the mod exactly like pick
 amount if the recipe is already on the list, and the list limit (Settings) still applies. If the game was restarted
 since the page loaded, reload the page before adding.
 
+## Save and swap lists from the page
+
+The **Saved lists** panel does what the List tab's Saved lists column does:
+
+- **Save**: type a name and press Save to keep the current shopping list as a saved list (up to 32 characters). A
+  saved list with the same name is replaced; the page asks first.
+- **Load**: swaps the shopping list for that saved list, as clicking its name in game does. Add more entries count
+  from what you hold now, entries you already have are skipped and the list limit (Settings) still applies; the page
+  says what was left off. The page asks first, since the current list is replaced; save it first to keep it.
+
 ## Remove from the page
 
 The same deletes as the game's List tab, through the mod's own code:
 
 - **× on a list entry** takes that recipe off the shopping list (like its × in the List tab).
 - **Clear list**, under the List panel, empties the shopping list. The page asks you to confirm first.
-- **Saved lists** panel: every list saved in the List tab, the one last loaded or saved in gold. Its × deletes that
+- **Saved lists** panel: every saved list, the one last loaded or saved in gold. Its × deletes that
   saved list (from `saved_lists.json`); the page asks you to confirm first. Your current shopping list is left alone.
 
 None of these can be undone from the page. Like adding, they wait while the game is still reading your SkyBlock
@@ -43,8 +53,9 @@ profile, and need a page loaded since the game last started.
 - Off by default.
 - Listens on 127.0.0.1 only, so no other computer can open it.
 - Reads: `/`, `/data.json` and `/recipes.json`. The only changes it takes are the List tab's own: `POST /add` (a
-  recipe and an amount), `POST /remove` (one recipe off the list), `POST /clear` (empty the list) and
-  `POST /delete-saved` (one saved list). Remove and delete only touch a name that exists. It never sends anything to
+  recipe and an amount), `POST /remove` (one recipe off the list), `POST /clear` (empty the list), `POST /save` (save the list
+  under a name), `POST /load-saved` (swap in a saved list) and `POST /delete-saved` (one saved list). Remove, load
+  and delete only touch a name that exists. It never sends anything to
   Hypixel, never sends chat or commands, and does nothing else in the game.
 - Every change needs a random code the mod makes fresh each launch and keeps only in memory. Only the page itself is given
   it, inside its HTML, which other websites can't read. Changes from another site's page are also refused by their
