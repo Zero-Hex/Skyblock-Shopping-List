@@ -25,7 +25,8 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 /**
  * Browser view: serves the shopping list, Craftable and Total on a page at {@code http://127.0.0.1:<port>/}, for a
  * second screen. Off by default. It only ever listens on the loopback address, so no other computer can open it.
- * The changes it takes are the List tab's own: add a recipe, take one off, clear the list and delete a saved list,
+ * The changes it takes are the List tab's own: add a recipe, take one off, clear the list, save it under a name,
+ * load a saved list in its place and delete a saved list,
  * each through the same code as the menu, and only with this launch's random code, which only the page itself is
  * given. It never sends anything to the server.
  * Uses the JDK's built-in HTTP server (module jdk.httpserver); when the Java runtime lacks it, the view stays off
@@ -231,7 +232,8 @@ public final class WebView {
                     add(exchange, method, port);
                     return;
                 }
-                if ("/remove".equals(path) || "/clear".equals(path) || "/delete-saved".equals(path)) {
+                if ("/remove".equals(path) || "/clear".equals(path) || "/save".equals(path)
+                    || "/load-saved".equals(path) || "/delete-saved".equals(path)) {
                     change(exchange, method, port, path);
                     return;
                 }
@@ -341,21 +343,48 @@ public final class WebView {
 
         /**
          * POST /remove {"recipe": ...} takes one entry off the list (the List tab's ×), POST /clear {} empties it (its
-         * Clear button) and POST /delete-saved {"name": ...} deletes a saved list (Saved lists' ×). Each runs the
-         * menu's own code on the game's thread; the page asks the player to confirm Clear and deleting a saved list.
-         * Answers DONE, UNCHANGED (nothing by that name any more, or the list was already empty) or WAITING.
+         * Clear button), POST /save {"name": ...} saves the list under a name, replacing a saved list of that name
+         * (Saved lists' name box and Save), POST /load-saved {"name": ...} swaps in a saved list (a click on its name in Saved lists)
+         * and POST /delete-saved {"name": ...} deletes a saved list (its ×). Each runs the menu's own code on the
+         * game's thread; the page asks the player to confirm Clear, loading and deleting. Answers DONE, UNCHANGED
+         * (nothing by that name any more, or the list was already empty) or WAITING; a load also says how many
+         * recipes were left off (over the limit, or already done).
          */
         private static void change(HttpExchange exchange, String method, int port, String path) throws IOException {
             String bodyText = changeBody(exchange, method, port);
             if (bodyText == null) return;
             SandboxWidget widget = SandboxWidget.getInstance();
             java.util.function.Supplier<SandboxWidget.EditResult> action;
+            java.util.concurrent.atomic.AtomicReference<SandboxWidget.LoadResult> loaded =
+                new java.util.concurrent.atomic.AtomicReference<>();
             if ("/remove".equals(path)) {
                 List<String> onList = widget.getShoppingList().stream().map(e -> e.recipe).toList();
                 String recipe = WebViewData.parseName(bodyText, "recipe", onList);
                 action = recipe == null ? null : () -> widget.removeFromList(recipe);
             } else if ("/clear".equals(path)) {
                 action = widget::clearList;
+            } else if ("/save".equals(path)) {
+                String name = WebViewData.parseNewName(bodyText, SavedLists.NAME_LIMIT);
+                action = name == null ? null : () -> {
+                    // As the List tab's Save: nothing to save from an empty list.
+                    List<ShoppingListEntry> current = widget.getShoppingList();
+                    if (current.isEmpty()) return SandboxWidget.EditResult.UNCHANGED;
+                    SavedLists.save(name, current);
+                    widget.setCurrentSavedList(name);
+                    return SandboxWidget.EditResult.DONE;
+                };
+            } else if ("/load-saved".equals(path)) {
+                String name = WebViewData.parseName(bodyText, "name", SavedLists.names());
+                action = name == null ? null : () -> {
+                    // As the List tab's loadSaved: replace the list, then mark this saved list as the current one.
+                    List<ShoppingListEntry> entries = SavedLists.get(name);
+                    if (entries == null) return SandboxWidget.EditResult.UNCHANGED;
+                    SandboxWidget.LoadResult result = widget.replaceList(entries);
+                    if (result == null) return SandboxWidget.EditResult.WAITING;
+                    widget.setCurrentSavedList(name);
+                    loaded.set(result);
+                    return SandboxWidget.EditResult.DONE;
+                };
             } else {
                 String name = WebViewData.parseName(bodyText, "name", SavedLists.names());
                 action = name == null ? null : () -> {
@@ -371,8 +400,9 @@ public final class WebView {
                 return;
             }
             String result = onGameThread(action::get, "change");
-            byte[] body = WebViewData.addResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes())
-                .getBytes(StandardCharsets.UTF_8);
+            SandboxWidget.LoadResult load = loaded.get();
+            byte[] body = WebViewData.changeResultJson(result, widget.getShoppingList().size(), widget.getMaxRecipes(),
+                load == null ? 0 : load.dropped(), load == null ? 0 : load.skipped()).getBytes(StandardCharsets.UTF_8);
             send(exchange, 200, "application/json", body, false, null);
         }
 

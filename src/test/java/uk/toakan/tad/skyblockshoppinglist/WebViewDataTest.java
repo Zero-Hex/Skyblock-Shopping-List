@@ -134,4 +134,24 @@ class WebViewDataTest {
         assertNull(WebViewData.parseName("not json", "name", saved));
         assertNull(WebViewData.parseName(null, "name", saved));
     }
+
+    @Test
+    void aLoadSaysWhatWasLeftOff() {
+        JsonObject json = JsonParser.parseString(WebViewData.changeResultJson("DONE", 15, 15, 2, 1)).getAsJsonObject();
+        assertEquals("DONE", json.get("result").getAsString());
+        assertEquals(15, json.get("size").getAsInt());
+        assertEquals(2, json.get("dropped").getAsInt());
+        assertEquals(1, json.get("skipped").getAsInt());
+    }
+
+    @Test
+    void readsANewListName() {
+        assertEquals("Mining", WebViewData.parseNewName("{\"name\":\"  Mining \"}", 32));
+        assertEquals("Mining", WebViewData.parseNewName("{\"name\":\"Min\\u0007ing\"}", 32));
+        assertNull(WebViewData.parseNewName("{\"name\":\"   \"}", 32));
+        assertNull(WebViewData.parseNewName("{\"name\":\"" + "x".repeat(33) + "\"}", 32));
+        assertNull(WebViewData.parseNewName("{\"name\":3}", 32));
+        assertNull(WebViewData.parseNewName("not json", 32));
+        assertNull(WebViewData.parseNewName(null, 32));
+    }
 }

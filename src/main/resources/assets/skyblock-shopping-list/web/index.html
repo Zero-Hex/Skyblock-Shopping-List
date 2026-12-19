@@ -48,11 +48,13 @@
   .banner span { font-size: 13px; color: var(--muted); }
   .banner.fade { opacity: 0; }
   #add { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
-  #add input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px;
+  #add input, #save input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px;
     padding: 3px 6px; font: inherit; font-size: 13px; }
   #add-name { flex: 1 1 160px; min-width: 0; }
   #add-amount { width: 72px; }
-  #add button { background: none; border: 1px solid var(--accent); color: var(--text); padding: 3px 10px;
+  #save { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; }
+  #save-name { flex: 1 1 140px; min-width: 0; }
+  #add button, #save button { background: none; border: 1px solid var(--accent); color: var(--text); padding: 3px 10px;
     border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; }
   #add-msg { color: var(--muted); font-size: 12px; flex-basis: 100%; }
   #add-msg.bad { color: var(--missing); }
@@ -66,7 +68,11 @@
   .plain { background: none; border: 1px solid var(--border); color: var(--muted); padding: 3px 10px; border-radius: 4px;
     cursor: pointer; font: inherit; font-size: 12px; }
   .plain:hover { color: var(--missing); border-color: var(--missing); }
-  .saved-row { display: grid; grid-template-columns: 1fr 20px; gap: 4px; align-items: center; padding: 2px 0; }
+  .saved-row { display: grid; grid-template-columns: 1fr auto 20px; gap: 4px; align-items: center; padding: 2px 0; }
+  .load { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; cursor: pointer;
+    font: inherit; font-size: 12px; padding: 1px 8px; }
+  .load:hover { color: var(--text); border-color: var(--accent); }
+  .load:disabled { opacity: .4; cursor: default; }
   .saved-row.current .name { color: var(--craft); }
   #saved-msg, #list-msg { color: var(--muted); font-size: 12px; }
   #saved-msg.bad, #list-msg.bad { color: var(--missing); }
@@ -102,7 +108,12 @@
       <button type="button" class="plain" id="clear-list">Clear list</button></div></section>
   <section id="craftable"><h2>Craftable</h2><div class="body"></div></section>
   <section id="total"><h2>Total</h2><div class="body"></div></section>
-  <section id="saved"><h2>Saved lists</h2><div class="body"></div><span id="saved-msg" aria-live="polite"></span></section>
+  <section id="saved"><h2>Saved lists</h2>
+    <form id="save" autocomplete="off">
+      <input id="save-name" maxlength="32" placeholder="List name…" aria-label="List name">
+      <button type="submit" title="Save the shopping list under this name">Save</button>
+    </form>
+    <div class="body"></div><span id="saved-msg" aria-live="polite"></span></section>
 </main>
 <script>
 "use strict";
@@ -211,12 +222,16 @@ function render() {
       const li = el("li", "saved-row" + (name === d.currentSaved ? " current" : ""));
       const label = el("span", "name", name);
       label.title = name === d.currentSaved ? name + " (last loaded or saved)" : name;
+      const load = el("button", "load", "Load");
+      load.type = "button";
+      load.title = "Swap the shopping list for " + name;
+      load.onclick = () => loadSaved(name, load);
       const x = el("button", "del", "×");
       x.type = "button";
       x.title = "Delete the saved list " + name;
       x.setAttribute("aria-label", x.title);
       x.onclick = () => deleteSaved(name, x);
-      li.append(label, x);
+      li.append(label, load, x);
       ul.append(li);
     });
     return ul;
@@ -366,6 +381,35 @@ document.getElementById("add").addEventListener("submit", async ev => {
     addMsg("Game not reachable.", true);
   }
 });
+// Saving and swapping: the List tab's Save (current list under a name, replacing a saved list of that name) and a
+// click on a saved list's name (it replaces the shopping list). Both ask first when something would be replaced.
+let lastLoad = null;
+function loadSaved(name, button) {
+  const n = last && last.list ? last.list.length : 0;
+  if (n && !confirm("Swap your shopping list (" + n + (n === 1 ? " entry" : " entries") + ") for the saved list \""
+      + name + "\"? Save the current list first if you want to keep it.")) return;
+  run("saved-msg", button, "/load-saved", { name: name }, () => {
+    const r = lastLoad || {};
+    let text = "Loaded " + name + ".";
+    if (r.dropped > 0) text += " " + r.dropped + " recipe(s) left off: the list holds " + r.max + " (game settings).";
+    else if (r.skipped > 0) text += " " + r.skipped + " recipe(s) already done, skipped.";
+    return text;
+  }, name + " is no longer saved.").then(r => {
+    if (r === "DONE") document.getElementById("save-name").value = name;
+  });
+}
+document.getElementById("save").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const box = document.getElementById("save-name");
+  const name = box.value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (!name) return say("saved-msg", "Type a name for the list first.", true);
+  if (name.length > 32) return say("saved-msg", "Names can be up to 32 characters.", true);
+  if (!last || !last.list || !last.list.length) return say("saved-msg", "The shopping list is empty: nothing to save.", true);
+  if ((last.saved || []).includes(name) && !confirm("Replace the saved list \"" + name + "\" with your current list?")) return;
+  run("saved-msg", ev.submitter || null, "/save", { name: name }, "Saved the list as " + name + ".",
+    "The shopping list is empty: nothing to save.");
+});
+
 // Removing: the same three deletes as the game's List tab (an entry's ×, Clear, a saved list's ×), sent with the
 // same per-launch code as Add. Clearing the list and deleting a saved list ask first; neither can be undone here.
 async function change(path, body) {
@@ -373,7 +417,9 @@ async function change(path, body) {
     headers: { "Content-Type": "application/json", "X-SSL-Token": token }, body: JSON.stringify(body) });
   if (res.status === 403) return "RESTARTED";
   if (!res.ok) return "HTTP " + res.status;
-  return (await res.json()).result;
+  const r = await res.json();
+  lastLoad = r;
+  return r.result;
 }
 function say(id, text, bad) {
   const m = document.getElementById(id);
@@ -387,9 +433,10 @@ const failed = {
 };
 async function run(msgId, button, path, body, doneText, unchangedText) {
   if (button) button.disabled = true;
+  let r = null;
   try {
-    const r = await change(path, body);
-    if (r === "DONE") say(msgId, doneText, false);
+    r = await change(path, body);
+    if (r === "DONE") say(msgId, typeof doneText === "function" ? doneText() : doneText, false);
     else if (r === "UNCHANGED") say(msgId, unchangedText, false);
     else say(msgId, failed[r] || "Something went wrong (" + r + "); see the game's log.", true);
     etag = null;
@@ -397,6 +444,7 @@ async function run(msgId, button, path, body, doneText, unchangedText) {
     say(msgId, "Game not reachable.", true);
   }
   if (button) button.disabled = false;
+  return r;
 }
 function removeEntry(name, button) {
   run("list-msg", button, "/remove", { recipe: name }, "Took " + name + " off the list.", name + " is no longer on the list.");
