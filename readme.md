@@ -72,6 +72,8 @@ You don't need to open every sack. When you join SkyBlock and each time you add 
 - in the sack menus (`/sacks`), the sacks still to open have a gold square behind them.
 Everything goes back to normal as soon as each sack has been opened once.
 
+The sacks themselves (e.g. a Small Agronomy Sack you need to craft the Medium one) count once you have opened `/sacks`.
+
 ## Keys and commands
 | Key / command | Action |
 | --- | --- |
