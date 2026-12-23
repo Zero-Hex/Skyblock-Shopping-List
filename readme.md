@@ -3,7 +3,7 @@
 [![build](https://github.com/Toakan/Skyblock-Shopping-List/actions/workflows/build.yml/badge.svg)](https://github.com/Toakan/Skyblock-Shopping-List/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/Toakan/Skyblock-Shopping-List?label=release)](https://github.com/Toakan/Skyblock-Shopping-List/releases/latest)
 [![license](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![Minecraft](https://img.shields.io/badge/Minecraft-26.2-62b47a)](https://www.minecraft.net/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.2%20%7C%2026.3-62b47a)](https://www.minecraft.net/)
 [![Fabric](https://img.shields.io/badge/loader-Fabric-dbd0b4)](https://fabricmc.net/)
 
 > **Built for Ironman first, works for everyone.**

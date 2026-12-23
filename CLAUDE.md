@@ -45,5 +45,9 @@ One jar covers 26.2 and 26.3 (`"minecraft": ["~26.2", "~26.3"]`). It is built ag
 - No `org.lwjgl.glfw`: 26.3 moved to SDL, so GLFW is missing there.
 - Don't reference `InputConstants` key or mouse codes directly. Their values differ between versions and
   javac inlines them, so read them with `ShoppingListClient.inputCode("KEY_V")`.
-- Before a release, compile against 26.3 too (swap `minecraft_version`, `fabric_version` and `yacl_version`)
-  and test in a 26.3 client.
+- GitHub's build workflow builds the shipped jar against 26.2 and, in a second job, compiles and tests the
+  same code against 26.3 and checks that every mixin target method exists there. To do the 26.3 build
+  locally: `./gradlew build -Pminecraft_version=26.3 -Pfabric_version=0.170.0+26.3 -Pyacl_version=3.9.7+26.3-fabric`
+  (keep these in step with `.github/workflows/build.yml`). That jar is for checking only; ship the 26.2 build.
+- When adding a mixin, add its target method to the workflow's mixin check.
+- Before a release, test in a 26.3 client too.

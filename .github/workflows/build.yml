@@ -9,12 +9,14 @@ on:
       - 'build.gradle'
       - 'gradle.properties'
       - 'settings.gradle'
+      - '.github/workflows/build.yml'
   pull_request:
     paths:
       - 'src/**'
       - 'build.gradle'
       - 'gradle.properties'
       - 'settings.gradle'
+      - '.github/workflows/build.yml'
   schedule:
     - cron: '27 17 * * *'
   workflow_call:
@@ -26,7 +28,21 @@ permissions:
 
 jobs:
   build:
+    # One jar covers Minecraft 26.2 and 26.3. It is built against 26.2 (the lower bound) and that build is the
+    # jar that ships. The 26.3 job compiles and tests the same code against 26.3 and checks the mixin targets,
+    # so a change that breaks 26.3 fails here; its jar is not uploaded.
+    name: build (${{ matrix.mc }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: '26.2'
+            gradle_args: ''
+            ships: true
+          - mc: '26.3'
+            gradle_args: '-Pminecraft_version=26.3 -Pfabric_version=0.170.0+26.3 -Pyacl_version=3.9.7+26.3-fabric'
+            ships: false
     steps:
       - name: checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -40,8 +56,33 @@ jobs:
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build
-        run: ./gradlew build
+        run: ./gradlew build ${{ matrix.gradle_args }}
+      - name: check mixin targets exist in Minecraft ${{ matrix.mc }}
+        # Mixins are only checked when the game starts, so a renamed method would crash on launch, not fail the
+        # build. This looks each injected method up in the Minecraft jar the build used.
+        run: |
+          mcjar=""
+          for j in $(find "$HOME/.gradle/caches" .gradle -name '*.jar' 2>/dev/null | grep -i minecraft); do
+            if unzip -l "$j" 2>/dev/null | grep -q ' net/minecraft/client/gui/screens/inventory/AbstractContainerScreen.class$'; then
+              mcjar="$j"; break
+            fi
+          done
+          if [ -z "$mcjar" ]; then echo "::error::Minecraft client jar not found"; exit 1; fi
+          echo "Minecraft jar: $mcjar"
+          missing=0
+          check() {
+            if javap -p -cp "$mcjar" "$1" | grep -qF " $2"; then
+              echo "ok: $1 $2"
+            else
+              echo "::error::Mixin target missing in Minecraft ${{ matrix.mc }}: $1 $2"; missing=1
+            fi
+          }
+          check net.minecraft.client.gui.screens.inventory.AbstractContainerScreen 'extractSlot(net.minecraft.client.gui.GuiGraphicsExtractor, net.minecraft.world.inventory.Slot, int, int)'
+          check net.minecraft.world.inventory.AbstractContainerMenu 'clicked(int, int, net.minecraft.world.inventory.ContainerInput, net.minecraft.world.entity.player.Player)'
+          check net.minecraft.world.entity.LivingEntity 'handleEntityEvent(byte)'
+          exit $missing
       - name: capture build artifacts
+        if: matrix.ships
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Artifacts
