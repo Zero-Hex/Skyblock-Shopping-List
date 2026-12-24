@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Remembers the contents of each storage container (backpacks, ender chest pages, forge, accessory bag, Pets menu pages,
- * wardrobe pages, worn equipment) by title, and passes changes since the last time it was seen to {@link ResourcesManager}.
+ * wardrobe pages, worn equipment, the sacks kept in the sack menus) by title, and passes changes since the last time it was seen to {@link ResourcesManager}.
  */
 public class StorageReader {
     private static final Type TYPE = new TypeToken<Map<String, Map<String, Integer>>>() {}.getType();
@@ -41,7 +41,24 @@ public class StorageReader {
     public static boolean isTrackedContainer(String title) {
         return title.contains("Backpack") || title.contains("Ender Chest")
             || title.contains("The Forge") || title.contains("Accessory Bag") || isPetsMenu(title)
-            || isWearableMenu(title);
+            || isWearableMenu(title) || isSackMenu(title);
+    }
+
+    /**
+     * The sack menus ({@code /sacks} and each sack's own menu). Only the sacks kept there count (e.g. a Small Agronomy
+     * Sack needed to craft the Medium one); what a sack holds is counted by {@link SackReader}.
+     */
+    private static boolean isSackMenu(String title) {
+        return title.contains("Sack");
+    }
+
+    /** A sack item ("Small Agronomy Sack", "Large Enchanted Mining Sack"), not a button or a resource in a sack. */
+    private static boolean isSackItem(ItemStack stack) {
+        return ItemIds.hasSkyblockId(stack) && isSackName(ItemIds.nameOf(stack));
+    }
+
+    static boolean isSackName(String name) {
+        return ItemNames.clean(name).endsWith(" Sack");
     }
 
     /** Wardrobe pages and the worn-equipment menu. */
@@ -75,10 +92,12 @@ public class StorageReader {
         // These menus mix items with buttons; only real SkyBlock items count.
         boolean wearable = isWearableMenu(title);
         boolean itemsOnly = wearable || title.contains("Accessory Bag");
+        boolean sacksOnly = isSackMenu(title);
         // The player's own inventory (below the menu) is tracked separately.
         for (ItemStack stack : MenuSlots.containerStacks(handler)) {
             if (petsOnly ? !ItemIds.isPet(stack) : itemsOnly && !ItemIds.hasSkyblockId(stack)) continue;
             if (wearable && ItemIds.isPet(stack)) continue;
+            if (sacksOnly && !isSackItem(stack)) continue;
             ItemIds.count(stack, newData);
         }
 
